@@ -91,6 +91,7 @@ The v1 schema is stable. Future revisions:
 - MUST NOT remove or rename existing fields.
 - MUST bump the `schema` identifier to `sum.render_receipt.v2` (etc.) for breaking changes.
 - New protected-header fields that change verification semantics MUST land in the JWS `crit` array, forcing older verifiers to fail closed per RFC 7515 §4.1.11.
+- A v1 verifier rejects any protected-header member outside `alg` and the registered JWS header names (§2), so a receipt carrying a new header member fails to verify everywhere until verifiers that know the member are deployed.
 
 A v1-aware verifier will continue to verify v1 receipts forever.
 
@@ -133,14 +134,13 @@ The verifier needs three inputs:
    and a JSON object (NaN and Infinity are not JSON) → else REJECT
    (malformed JWS); every name in crit one the verifier supports (only
    b64) → else REJECT (unknown crit extension); alg in the algorithm
-   registry → else REJECT (unsupported alg); each registered JWS header
-   name that is present has its type (jku and x5u an http or https URL
+   registry → else REJECT (unsupported alg); no member outside alg and
+   the registered JWS header names listed next → else REJECT (malformed
+   JWS); each registered JWS header name that is present has its type (jku and x5u an http or https URL
    string; jwk an object; kid, x5t, x5t#S256, typ and cty a string; x5c
    and crit an array of strings; b64 a boolean) → else REJECT
    (malformed JWS); b64 false and crit including "b64" → else REJECT
-   (header invariant). A member outside the registered names is not
-   settled: SUM's Python verifier rejects it and the JS verifiers
-   accept it.
+   (header invariant).
    The key's other members follow one rule in both runtimes: no private
    member d; key_ops, when present, an array of distinct strings that
    includes "verify"; use, when present, "sig"; alg, when present,

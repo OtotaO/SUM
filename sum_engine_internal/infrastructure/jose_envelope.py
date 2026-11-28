@@ -98,6 +98,12 @@ _REGISTERED_HEADER_TYPES: tuple[tuple[str, Any, str], ...] = (
     ("crit", _is_str_list, "an array of strings"),
     ("b64", lambda v: isinstance(v, bool), "a boolean"),
 )
+# The only names a protected header may carry: alg plus the names above (the
+# registered JWS names of RFC 7515 section 4.1, and b64 from RFC 7797). Every
+# SUM signer writes alg, kid, b64 and crit only.
+_HEADER_NAMES: frozenset[str] = frozenset(
+    ["alg"] + [name for name, _, _ in _REGISTERED_HEADER_TYPES]
+)
 
 
 def _refuse_json_constant(name: str) -> Any:
@@ -461,7 +467,17 @@ def verify_jose_envelope(
             f"docs/ALGORITHM_REGISTRY.md",
         )
 
-    # ---- Step 3.7: registered header member types ----
+    # ---- Step 3.7: registered header members and their types ----
+    # A member outside the registered names is refused here, before the
+    # signature: joserfc refused it inside verification (as
+    # signature_invalid) and the JS verifiers accepted it.
+    for name in header:
+        if name not in _HEADER_NAMES:
+            raise JoseEnvelopeError(
+                JoseEnvelopeErrorClass.MALFORMED_JWS,
+                f"protected header member {name!r} is not a registered "
+                f"JWS header name",
+            )
     for name, has_type, wanted in _REGISTERED_HEADER_TYPES:
         if name in header and not has_type(header[name]):
             raise JoseEnvelopeError(
