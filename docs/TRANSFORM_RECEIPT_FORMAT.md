@@ -144,14 +144,13 @@ The verifier needs three inputs:
    and a JSON object (NaN and Infinity are not JSON) → else REJECT
    (malformed JWS); every name in crit one the verifier supports (only
    b64) → else REJECT (unknown crit extension); alg in the algorithm
-   registry → else REJECT (unsupported alg); each registered JWS header
-   name that is present has its type (jku and x5u an http or https URL
+   registry → else REJECT (unsupported alg); no member outside alg and
+   the registered JWS header names listed next → else REJECT (malformed
+   JWS); each registered JWS header name that is present has its type (jku and x5u an http or https URL
    string; jwk an object; kid, x5t, x5t#S256, typ and cty a string; x5c
    and crit an array of strings; b64 a boolean) → else REJECT
    (malformed JWS); b64 false and crit including "b64" → else REJECT
-   (header invariant). A member outside the registered names is not
-   settled: SUM's Python verifier rejects it and the JS verifiers
-   accept it.
+   (header invariant).
    The key's other members follow one rule in both runtimes: no private
    member d; key_ops, when present, an array of distinct strings that
    includes "verify"; use, when present, "sig"; alg, when present,

@@ -534,6 +534,16 @@ def _header_cases(env, family):
         ("crit holding an object", _signed_under(env, family, H(crit=["b64", {"toString": 1, "valueOf": 1}])),
          ("REJECT", "crit_unknown_extension")),
         ("alg an object", _signed_under(env, family, H(alg={"toString": 1, "valueOf": 1})), ("REJECT", "unsupported_alg")),
+        # A member outside the registered names: Python refused it through
+        # joserfc's strict header check (as signature_invalid) and the JS
+        # verifiers accepted it; both now refuse it before the signature.
+        ("header member outside the registered names", _signed_under(env, family, H(foo=1)), mj),
+        ("a registered name in another case", _signed_under(env, family, H(Typ="JOSE")), mj),
+        ("a __proto__ member", _signed_under(env, family, raw=base[:-1] + b',"__proto__":{}}'), mj),
+        ("an unknown member and an unregistered alg", _signed_under(env, family, H(foo=1, alg="RS256")),
+         ("REJECT", "unsupported_alg")),
+        ("an unknown member named in crit", _signed_under(env, family, H(foo=1, crit=["b64", "foo"])),
+         ("REJECT", "crit_unknown_extension")),
     ]
     for name, bad in (("jku", "ftp://x"), ("jku", 5), ("jwk", "x"), ("jwk", [1]), ("kid", 5), ("x5u", "ftp://x"),
                       ("x5c", "x"), ("x5c", [1]), ("x5t", 5), ("x5t#S256", 5), ("typ", 5), ("cty", 5)):
@@ -560,36 +570,24 @@ def _header_cases(env, family):
     return cases
 
 
-# A correctly signed receipt whose header has a member outside the 12
-# registered JWS names: Python refuses it through joserfc's strict header
-# check (as signature_invalid), the JS verifiers accept it. Which runtime moves
-# is held for the operator; this pins the current split so neither side
-# changes alone.
-KNOWN_VERDICT_DIVERGENCE = {
-    "header member outside the registered names": (("REJECT", "signature_invalid"), ("ACCEPT", None)),
-}
-
-
 @pytest.mark.parametrize("family", ["render", "transform", "meaning"])
 def test_correctly_signed_headers_get_one_verdict(family):
     """The protected-header rule, applied by our own code in both runtimes
     before the signature check: header segment at most 512 base64url
     characters, strict UTF-8 without a BOM, JSON without NaN or Infinity,
-    the type joserfc requires of each registered name, b64 false and crit
+    no member outside the registered names, the type joserfc requires of
+    each registered name, b64 false and crit
     naming b64; JCS payload at most 128,000 bytes. Before it, Python refused
     some of these through joserfc as signature_invalid and the JS verifiers
     accepted them, and the b64 variants split by class. A genuine signature
     must never be reported as signature_invalid."""
     env, jwks, schema, pyverify = _setup(family)
     cases = _header_cases(env, family)
-    kid = env["kid"]
-    split = _signed_under(env, family, {"alg": "EdDSA", "kid": kid, "b64": False, "crit": ["b64"], "foo": 1})
-    rows = [(tag, r, jwks) for tag, r, _ in cases] + [("header member outside the registered names", split, jwks)]
+    rows = [(tag, r, jwks) for tag, r, _ in cases]
     py = [_py_verdict(pyverify, r, j) for _, r, j in rows]
     node = _node_verdicts(family, rows, schema)
     for (tag, _, want), pv, nv in zip(cases, py, node):
         assert pv == nv == want, (family, tag, pv, nv, want)
-    assert (py[-1], node[-1]) == KNOWN_VERDICT_DIVERGENCE[rows[-1][0]], (family, py[-1], node[-1])
 
 
 # One fault per verification step, in the order both runtimes check them.
@@ -606,6 +604,7 @@ _STEP_FAULTS = [
     ("header-bom", "malformed_jws"),
     ("unknown-crit", "crit_unknown_extension"),
     ("alg-rs256", "unsupported_alg"),
+    ("unknown-member", "malformed_jws"),
     ("typ-number", "malformed_jws"),
     ("b64-true", "header_invariant_violated"),
     ("jwk-with-d", "malformed_jwks"),
@@ -639,6 +638,8 @@ def _with_faults(env, jwks, family, names):
             header["crit"] = list(header["crit"]) + ["zzz"]
         elif name == "alg-rs256":
             header["alg"] = "RS256"
+        elif name == "unknown-member":
+            header["zzz"] = 1
         elif name == "typ-number":
             header["typ"] = 5
         elif name == "b64-true":

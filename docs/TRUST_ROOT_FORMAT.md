@@ -157,8 +157,9 @@ The verifier algorithm is identical to the render-receipt verifier from [`docs/R
    Before verifying the signature, apply the render receipt's protected
    header rule (RENDER_RECEIPT_FORMAT.md §2.1, step 3): at most 512
    characters, UTF-8 without a BOM, a JSON object without NaN or
-   Infinity, the registered names' types, b64 false and crit including
-   "b64" (malformed_jws, crit_unknown_extension, unsupported_alg or
+   Infinity, no member outside alg and the registered names, the
+   registered names' types, b64 false and crit including "b64"
+   (malformed_jws, crit_unknown_extension, unsupported_alg or
    header_invariant_violated).
 
 4. Construct the flattened JWS object:

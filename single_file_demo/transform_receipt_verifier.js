@@ -87,6 +87,8 @@ const REGISTERED_HEADER_TYPES = [
   ["crit", isStringArray, "an array of strings"],
   ["b64", (v) => typeof v === "boolean", "a boolean"],
 ];
+// The only names a protected header may carry: alg plus the names above.
+const HEADER_NAMES = new Set(["alg", ...REGISTERED_HEADER_TYPES.map(([name]) => name)]);
 const STRICT_UTF8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 
 export const ERROR_CLASSES = Object.freeze({
@@ -379,7 +381,17 @@ export async function verifyTransformReceipt(receipt, jwks, opts) {
     );
   }
 
-  // ---- Step 3.7: registered header member types ----
+  // ---- Step 3.7: registered header members and their types ----
+  // A member outside the registered names is refused before the signature,
+  // as in Python (joserfc refused it there as signature_invalid).
+  for (const name of Object.keys(header)) {
+    if (!HEADER_NAMES.has(name)) {
+      throw new VerifyError(
+        ERROR_CLASSES.MALFORMED_JWS,
+        `protected header member ${JSON.stringify(name)} is not a registered JWS header name`,
+      );
+    }
+  }
   for (const [name, hasType, wanted] of REGISTERED_HEADER_TYPES) {
     if (Object.prototype.hasOwnProperty.call(header, name) && !hasType(header[name])) {
       throw new VerifyError(ERROR_CLASSES.MALFORMED_JWS, `protected header ${name} must be ${wanted}`);
