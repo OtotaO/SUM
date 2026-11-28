@@ -1060,14 +1060,17 @@ def cmd_verify(args: argparse.Namespace) -> int:
             return 1
 
     # Reconstruct the state integer from the canonical tome lines — same
-    # logic verify.js runs in Node, same bytes Python produces.
-    import math
+    # logic verify.js runs in Node, same bytes Python produces. The state is
+    # the LCM of the axioms' primes, which (distinct axioms get distinct
+    # primes) is the product of the distinct primes; folding math.lcm was
+    # quadratic in the axiom count.
     import re
     from sum_engine_internal.algorithms.semantic_arithmetic import GodelStateAlgebra
+    from sum_engine_internal.infrastructure.big_int import decimal_to_int, product_of
 
     algebra = GodelStateAlgebra()  # type: ignore[no-untyped-call]
     pattern = re.compile(r"^The (\S+) (\S+) (.+)\.$")
-    state = 1
+    primes = set()
     axioms = 0
     parsed_triples: list[tuple[str, str, str]] = []
     for line in bundle["canonical_tome"].splitlines():
@@ -1075,14 +1078,14 @@ def cmd_verify(args: argparse.Namespace) -> int:
         if not match:
             continue
         subj, pred, obj = match.group(1), match.group(2), match.group(3)
-        prime = algebra.get_or_mint_prime(subj, pred, obj)
-        state = math.lcm(state, prime)
+        primes.add(algebra.get_or_mint_prime(subj, pred, obj))
         axioms += 1
         parsed_triples.append((subj, pred, obj))
+    state = product_of(primes)
 
     claimed_state_str = bundle["state_integer"]
     try:
-        claimed_state = int(claimed_state_str)
+        claimed_state = decimal_to_int(claimed_state_str)
     except ValueError:
         print(f"sum: state_integer is not an integer: {claimed_state_str!r}", file=sys.stderr)
         return 2
@@ -1447,12 +1450,10 @@ def cmd_render(args: argparse.Namespace) -> int:
     from sum_engine_internal.ensemble.tome_generator import AutoregressiveTomeGenerator
 
     algebra = GodelStateAlgebra()  # type: ignore[no-untyped-call]
-    import math
+    from sum_engine_internal.infrastructure.big_int import product_of
 
-    state = 1
-    for s, p, o in triples:
-        prime = algebra.get_or_mint_prime(s, p, o)
-        state = math.lcm(state, prime)
+    # The LCM of the primes: the product of the distinct ones (see cmd_verify).
+    state = product_of({algebra.get_or_mint_prime(s, p, o) for s, p, o in triples})
 
     tome_generator = AutoregressiveTomeGenerator(algebra)
     tome_text = tome_generator.generate_controlled(
@@ -2171,9 +2172,14 @@ def cmd_transform_apply(args: argparse.Namespace) -> int:
             digital_source_type=result.digital_source_type,
             source_chain_hash=source_chain_hash,
         )
-        envelope["transform_receipt"] = sign_transform_receipt(
-            payload, private_jwk=env.private_jwk, kid=env.kid,
-        )
+        try:
+            envelope["transform_receipt"] = sign_transform_receipt(payload, private_jwk=env.private_jwk, kid=env.kid)
+        except ValueError as e:
+            from sum_cli._signing import size_refusal
+            if size_refusal(e) is None:
+                raise
+            print(f"sum: cannot sign: {e}", file=sys.stderr)
+            return 2
     else:
         # No signing config — still surface the hashes so callers can
         # cross-check application-layer integrity without a receipt.
@@ -3402,8 +3408,12 @@ def cmd_mint_meaning(args: argparse.Namespace) -> int:
         print(f"sum: cannot certify: {e}", file=sys.stderr)
         return 2
 
-    # ---- key material ----
+    # ---- key material (a header or payload the signer refuses writes no key) ----
+    from sum_cli._signing import dry_run_refusal, size_refusal
     private_path = None
+    if args.gen_key and (err := dry_run_refusal(sign_meaning_risk_receipt, payload, args.kid)):
+        print(f"sum: cannot sign: {err}", file=sys.stderr)
+        return 2
     if args.gen_key:
         private_jwk, private_path, jwks_default, err = _gen_issuer_keypair(
             args.gen_key, args.kid
@@ -3421,9 +3431,13 @@ def cmd_mint_meaning(args: argparse.Namespace) -> int:
     jwks = {"keys": [{k: v for k, v in private_jwk.items() if k != "d"}]}
 
     # ---- sign + write ----
-    envelope = sign_meaning_risk_receipt(
-        payload, private_jwk=private_jwk, kid=private_jwk["kid"]
-    )
+    try:
+        envelope = sign_meaning_risk_receipt(payload, private_jwk=private_jwk, kid=private_jwk["kid"])
+    except ValueError as e:
+        if size_refusal(e) is None:
+            raise
+        print(f"sum: cannot sign: {e}", file=sys.stderr)
+        return 2
 
     def _write_json(path, obj):
         with open(path, "w", encoding="utf-8") as fh:
@@ -3649,6 +3663,10 @@ def cmd_mint_chain(args: argparse.Namespace) -> int:
             file=sys.stderr,
         )
         return 2
+    from sum_cli._signing import dry_run_refusal, size_refusal
+    if args.gen_key and (err := dry_run_refusal(sign_chain_receipt, payload, args.kid)):
+        print(f"sum: cannot sign: {err}", file=sys.stderr)
+        return 2
     if args.gen_key:
         private_jwk, _private_path, jwks_default, err = _gen_issuer_keypair(
             args.gen_key, args.kid
@@ -3675,9 +3693,13 @@ def cmd_mint_chain(args: argparse.Namespace) -> int:
             print(f"sum: cannot read --hops-jwks: {e}", file=sys.stderr)
             return 2
 
-    envelope = sign_chain_receipt(
-        payload, private_jwk=private_jwk, kid=private_jwk["kid"]
-    )
+    try:
+        envelope = sign_chain_receipt(payload, private_jwk=private_jwk, kid=private_jwk["kid"])
+    except ValueError as e:
+        if size_refusal(e) is None:
+            raise
+        print(f"sum: cannot sign: {e}", file=sys.stderr)
+        return 2
 
     def _write_json(path, obj):
         with open(path, "w", encoding="utf-8") as fh:

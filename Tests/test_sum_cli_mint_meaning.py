@@ -565,3 +565,58 @@ class TestMintChainNarration:
         signed = json.loads((tmp_path / "chain.json").read_text())["payload"]
         assert signed["budget_scope"].startswith("budget_micro is the sum of the per-hop")
         assert "budget_scope_note" not in verdict
+
+
+class TestSignerSizeRefusal:
+    """A kid that makes the protected header longer than the verifiers take
+    (512 base64url characters): the signer refuses it, the command exits 2,
+    and --gen-key writes no key first. Before, the refusal escaped as an
+    unclassed error (exit 1) after the key had been written."""
+
+    LONG_KID = "k" * 400
+
+    def test_mint_meaning_gen_key_writes_nothing_and_exits_2(self, tmp_path):
+        args = _mint_args(tmp_path, losses=_write_losses(tmp_path, _GOOD_LOSSES), kid=self.LONG_KID, **_BYO)
+        with _cap() as (_, err):
+            rc = cmd_mint_meaning(args)
+        assert rc == 2
+        assert "the limit is 512" in err.getvalue()
+        assert not (tmp_path / "keys").exists()
+        assert not (tmp_path / "receipt.json").exists()
+
+    def test_mint_meaning_existing_key_exits_2(self, tmp_path):
+        from cryptography.hazmat.primitives import serialization
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+        pem_path = tmp_path / "sk.pem"
+        pem_path.write_bytes(Ed25519PrivateKey.generate().private_bytes(
+            encoding=serialization.Encoding.PEM,
+            format=serialization.PrivateFormat.PKCS8,
+            encryption_algorithm=serialization.NoEncryption(),
+        ))
+        args = _mint_args(tmp_path, losses=_write_losses(tmp_path, _GOOD_LOSSES), ed25519_key=str(pem_path),
+                          gen_key=None, kid=self.LONG_KID, **_BYO)
+        with _cap() as (_, err):
+            rc = cmd_mint_meaning(args)
+        assert rc == 2
+        assert "the limit is 512" in err.getvalue()
+        assert not (tmp_path / "receipt.json").exists()
+
+    def test_mint_chain_gen_key_writes_nothing_and_exits_2(self, tmp_path):
+        from sum_cli.main import main
+
+        d = Path(__file__).resolve().parents[1] / "fixtures" / "chain_receipts_billsum"
+        with _cap() as (_, err):
+            rc = main([
+                "mint-chain",
+                "--hop", str(d / "hop1_summarize.golden.json"),
+                "--hop", str(d / "hop2_extractive.golden.json"),
+                "--hops-jwks", str(d / "jwks.json"),
+                "--gen-key", str(tmp_path / "keys"),
+                "--kid", self.LONG_KID,
+                "--out", str(tmp_path / "chain.json"),
+            ])
+        assert rc == 2
+        assert "the limit is 512" in err.getvalue()
+        assert not (tmp_path / "keys").exists()
+        assert not (tmp_path / "chain.json").exists()

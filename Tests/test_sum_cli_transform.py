@@ -405,3 +405,29 @@ def test_apply_slider_is_deterministic(tmp_path):
     assert e1["parameters_hash"] == e2["parameters_hash"]
     assert e1["input_hash"] == e2["input_hash"]
     assert e1["output_hash"] == e2["output_hash"]
+
+
+def test_apply_with_a_kid_the_signer_refuses_exits_2(tmp_path):
+    """A signing kid that makes the protected header longer than the
+    verifiers take (512 base64url characters): the signer refuses it and
+    the command exits 2 with the reason, not as an unclassed error (1)."""
+    pytest.importorskip("joserfc", reason="[receipt-verify] required")
+    from joserfc.jwk import OKPKey
+
+    input_file = tmp_path / "in.json"
+    input_file.write_text(json.dumps({"triples": [["a", "rel", "b"]]}))
+    with patch.dict(os.environ, {
+        "SUM_TRANSFORM_SIGNING_JWK": json.dumps(OKPKey.generate_key("Ed25519").as_dict(private=True)),
+        "SUM_TRANSFORM_SIGNING_KID": "k" * 400,
+    }):
+        rc, stdout, stderr = run_cli([
+            "transform", "apply", "slider",
+            "--input", str(input_file),
+            "--parameters", json.dumps({
+                "density": 1.0, "length": 0.5, "formality": 0.5,
+                "audience": 0.5, "perspective": 0.5,
+            }),
+        ])
+    assert rc == 2
+    assert "the limit is 512" in stderr
+    assert stdout == ""
