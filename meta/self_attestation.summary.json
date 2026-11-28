@@ -1,6 +1,6 @@
 {
   "schema": "sum.self_attestation.v1",
-  "issued_at": "2026-11-28T22:51:20Z",
+  "issued_at": "2026-11-28T23:29:33Z",
   "doc_count": 6,
   "docs": [
     {
@@ -14,10 +14,10 @@
     },
     {
       "path": "CHANGELOG.md",
-      "source_uri": "sha256:446a51c90a883da87b39943e4b67a9204d5d6a9f5f21ed7fc8abec2625b9a76d",
+      "source_uri": "sha256:48a22224e8a3cd1d1eab408ee4a181389f57bb2814d7f6f16fe2a132f64629b2",
       "input_format": "markdown",
       "converter": "passthrough",
-      "markdown_sha256": "446a51c90a883da87b39943e4b67a9204d5d6a9f5f21ed7fc8abec2625b9a76d",
+      "markdown_sha256": "48a22224e8a3cd1d1eab408ee4a181389f57bb2814d7f6f16fe2a132f64629b2",
       "axiom_count": 686,
       "state_integer_digits": 12924
     },
@@ -50,10 +50,10 @@
     },
     {
       "path": "docs/TRANSFORM_RECEIPT_FORMAT.md",
-      "source_uri": "sha256:be55f78dd77ad267bb9866c85edc8b18d5324f72c216d0687a94e31c0091d6b4",
+      "source_uri": "sha256:12877d1fee0ba291c0102edb3333ef302524babc3292dbbc317b0227f8a62dd9",
       "input_format": "markdown",
       "converter": "passthrough",
-      "markdown_sha256": "be55f78dd77ad267bb9866c85edc8b18d5324f72c216d0687a94e31c0091d6b4",
+      "markdown_sha256": "12877d1fee0ba291c0102edb3333ef302524babc3292dbbc317b0227f8a62dd9",
       "axiom_count": 44,
       "state_integer_digits": 830
     }
