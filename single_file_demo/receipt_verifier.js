@@ -1,9 +1,10 @@
 // SUM render-receipt verifier (Phase E.1 v0.9.B).
 //
-// Implements the six-step verifier algorithm from
-// docs/RENDER_RECEIPT_FORMAT.md §2.1, plus the two forward-compat
-// levers from §1.4 (schema check, RFC 7515 §4.1.11 crit-extension
-// fail-closed). Uses the vendored ESM bundle at
+// Implements the verifier algorithm from
+// docs/RENDER_RECEIPT_FORMAT.md §2.1, plus the unknown-schema check
+// (docs/RECEIPT_FAMILY_SPEC.md §2) and the forward-compat rules of
+// §1.4 (RFC 7515 §4.1.11 crit-extension fail-closed, and no
+// unregistered protected-header member). Uses the vendored ESM bundle at
 // vendor/sum-verify-deps.js — no CDN, no network at page load.
 //
 // Same module is consumed by:
@@ -62,8 +63,9 @@ function checkPayloadShape(payload) {
 export const KNOWN_CRIT_EXTENSIONS = new Set(["b64"]);
 
 // The protected-header rule, the same in jose_envelope.py: size limits (the
-// libraries' own limits differ, joserfc's by version and jose has none), the
-// type joserfc requires of each registered JWS header name (RFC 7515 section
+// libraries' own limits differ, joserfc's by version and jose has none), no
+// member but alg and the registered JWS header names, the type joserfc
+// requires of each registered JWS header name (RFC 7515 section
 // 4.1, plus b64 from RFC 7797; alg is checked against the algorithm registry
 // instead), and a strict UTF-8 decoder that keeps a BOM (ignoreBOM) so
 // JSON.parse refuses it, as Python's decode and json.loads do. The default
@@ -393,8 +395,8 @@ export async function verifyReceipt(receipt, jwks, revokedKids, opts) {
   }
 
   // ---- Step 0.5 (forward-compat: schema) ----
-  // Per RENDER_RECEIPT_FORMAT.md §1.4, a v1-aware verifier MUST
-  // reject receipts with an unknown schema identifier. This is
+  // Per RECEIPT_FAMILY_SPEC.md §2, a verifier fails closed on a
+  // receipt with an unknown schema identifier. This is
   // future-proofing for v2.
   if (receipt.schema !== SUPPORTED_SCHEMA) {
     throw new VerifyError(

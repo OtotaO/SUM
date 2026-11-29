@@ -359,7 +359,8 @@ artifacts. The cross-runtime trust triangle (K1–K4) attests that
 a receipt's Ed25519 signature is byte-identically verifiable in
 Python, Node, and the browser. v3 takes those receipts and feeds
 them into the detector's confidence weighting. The audit-log
-substrate (PR #117) records every render's receipt KID, so
+substrate (PR #117) records the receipt KID of each signed Worker
+render `sum render` makes while audit logging is on, so
 backfilling weights from a logged history is straightforward.
 Higher trust → higher weight → sharper detection signal in regions
 the system already verifies; unsigned regions get a lower-weight

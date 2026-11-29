@@ -17,8 +17,8 @@
  * in math.js (derivePrimeV2, nextPrimeBPSW) for when it's promoted to
  * CURRENT_SCHEME; adding it to this surface is a one-line re-export.
  *
- * Zero dependencies. Pure ES2015+. Works in Node ≥ 14 (BigInt +
- * require('crypto')) and every browser with WebCrypto subtle + BigInt.
+ * Zero dependencies. Node (CommonJS; BigInt + require('crypto'));
+ * index.html does not load it.
  */
 'use strict';
 
@@ -36,7 +36,7 @@ const {
  * Async WebCrypto variant of derivePrime. Use in browser environments
  * where Node's ``crypto.createHash`` is not present (math.js's sync
  * derivePrime requires Node). Returns the same BigInt as the sync path
- * on identical input — verified by the cross-runtime harness.
+ * on identical input.
  */
 async function derivePrimeAsync(axiomKey) {
   const subtle = (globalThis.crypto && globalThis.crypto.subtle) || null;

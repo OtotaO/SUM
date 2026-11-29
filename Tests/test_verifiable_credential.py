@@ -387,7 +387,7 @@ class TestEd25519DidKeyEncoding:
 
 class TestDidWebVerificationMethod:
     def test_basic(self) -> None:
-        assert did_web_verification_method("sum-demo.pages.dev") == "did:web:sum-demo.pages.dev#key-1"
+        assert did_web_verification_method("example.com") == "did:web:example.com#key-1"
 
     def test_custom_key_id(self) -> None:
         assert did_web_verification_method("example.org", "key-42") == "did:web:example.org#key-42"
@@ -404,17 +404,17 @@ class TestDidWebVerificationMethod:
 class TestBuildDidWebDocument:
     def test_basic_shape(self) -> None:
         _, pk = _keypair()
-        doc = build_did_web_document("sum-demo.pages.dev", pk)
+        doc = build_did_web_document("example.com", pk)
         assert doc["@context"] == DID_CONTEXT
-        assert doc["id"] == "did:web:sum-demo.pages.dev"
+        assert doc["id"] == "did:web:example.com"
         assert len(doc["verificationMethod"]) == 1
         vm = doc["verificationMethod"][0]
-        assert vm["id"] == "did:web:sum-demo.pages.dev#key-1"
+        assert vm["id"] == "did:web:example.com#key-1"
         assert vm["type"] == "Multikey"
-        assert vm["controller"] == "did:web:sum-demo.pages.dev"
+        assert vm["controller"] == "did:web:example.com"
         assert vm["publicKeyMultibase"].startswith("z6Mk")
-        assert doc["assertionMethod"] == ["did:web:sum-demo.pages.dev#key-1"]
-        assert doc["authentication"] == ["did:web:sum-demo.pages.dev#key-1"]
+        assert doc["assertionMethod"] == ["did:web:example.com#key-1"]
+        assert doc["authentication"] == ["did:web:example.com#key-1"]
 
     def test_custom_key_id_propagates(self) -> None:
         _, pk = _keypair()
@@ -445,16 +445,16 @@ class TestDidBasedCredentialSigning:
         sk, pk = _keypair()
         cred = make_credential(
             subject={"axiom": "alice||like||cat"},
-            issuer="did:web:sum-demo.pages.dev",
+            issuer="did:web:example.com",
             valid_from="2026-04-20T00:00:00Z",
         )
         signed = sign_credential(
             cred,
             sk,
-            did_web_verification_method("sum-demo.pages.dev"),
+            did_web_verification_method("example.com"),
             created="2026-04-20T00:00:00Z",
         )
-        assert signed["proof"]["verificationMethod"] == "did:web:sum-demo.pages.dev#key-1"
+        assert signed["proof"]["verificationMethod"] == "did:web:example.com#key-1"
         assert verify_credential(signed, pk) is True
 
     def test_did_key_self_resolving_verification_method(self) -> None:

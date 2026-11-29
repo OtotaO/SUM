@@ -1,5 +1,5 @@
 /**
- * ProvenanceRecord — JavaScript port of internal/infrastructure/provenance.py.
+ * ProvenanceRecord — JavaScript port of sum_engine_internal/infrastructure/provenance.py.
  *
  * Byte-identical prov_id computation across Python and JavaScript. The
  * content-addressability contract:
@@ -19,12 +19,9 @@
  * Python raise new Error() here with message-substring matches so
  * cross-runtime error paths stay debuggable.
  *
- * No dependencies. Pure ES2015+. Works in Node ≥ 14 and every modern
- * browser. SHA-256 uses Node's ``crypto.createHash`` when available, or
- * falls back to the async ``crypto.subtle.digest`` (browser path, which
- * returns a Promise and therefore makes ``computeProvId`` an async
- * function in that environment — see ``computeProvIdAsync`` for the
- * browser API).
+ * No dependencies. Node (CommonJS); index.html does not load it.
+ * ``computeProvId`` hashes with Node's ``crypto.createHash``;
+ * ``computeProvIdAsync`` uses ``crypto.subtle.digest`` where present.
  */
 'use strict';
 

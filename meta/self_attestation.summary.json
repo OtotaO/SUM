@@ -1,6 +1,6 @@
 {
   "schema": "sum.self_attestation.v1",
-  "issued_at": "2026-11-29T00:10:51Z",
+  "issued_at": "2026-11-29T08:48:26Z",
   "doc_count": 6,
   "docs": [
     {
@@ -14,30 +14,30 @@
     },
     {
       "path": "CHANGELOG.md",
-      "source_uri": "sha256:fa318cca651eb6a51fabbbc6815d49ea0ed17c7dcc0129e7e89f7412c7eac377",
+      "source_uri": "sha256:88c2ffd1afcfb18916af7e9eafb465b14abafca2ba7e81d52cd24a8310fb1e81",
       "input_format": "markdown",
       "converter": "passthrough",
-      "markdown_sha256": "fa318cca651eb6a51fabbbc6815d49ea0ed17c7dcc0129e7e89f7412c7eac377",
-      "axiom_count": 689,
-      "state_integer_digits": 12980
+      "markdown_sha256": "88c2ffd1afcfb18916af7e9eafb465b14abafca2ba7e81d52cd24a8310fb1e81",
+      "axiom_count": 691,
+      "state_integer_digits": 13017
     },
     {
       "path": "docs/PROOF_BOUNDARY.md",
-      "source_uri": "sha256:cb9326af93d4742dbeddef8d90f94aba8ef0d8c0b7658b5736120a7fa74b1ee0",
+      "source_uri": "sha256:b2a4f78ef2078ed6eff8893431cc75cb82a915f5e3656b8f075f51fec54f7cbb",
       "input_format": "markdown",
       "converter": "passthrough",
-      "markdown_sha256": "cb9326af93d4742dbeddef8d90f94aba8ef0d8c0b7658b5736120a7fa74b1ee0",
+      "markdown_sha256": "b2a4f78ef2078ed6eff8893431cc75cb82a915f5e3656b8f075f51fec54f7cbb",
       "axiom_count": 190,
       "state_integer_digits": 3575
     },
     {
       "path": "docs/FEATURE_CATALOG.md",
-      "source_uri": "sha256:40087e0f0524e2bd0f9c5016fea764744e91e79a51a377c0c7a1a7ad81ea2aca",
+      "source_uri": "sha256:f90ece8dd06472faa1a01d762dee0378017966ef94c841e6765fb0e8382865c5",
       "input_format": "markdown",
       "converter": "passthrough",
-      "markdown_sha256": "40087e0f0524e2bd0f9c5016fea764744e91e79a51a377c0c7a1a7ad81ea2aca",
-      "axiom_count": 147,
-      "state_integer_digits": 2774
+      "markdown_sha256": "f90ece8dd06472faa1a01d762dee0378017966ef94c841e6765fb0e8382865c5",
+      "axiom_count": 146,
+      "state_integer_digits": 2755
     },
     {
       "path": "docs/RENDER_RECEIPT_FORMAT.md",

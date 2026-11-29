@@ -109,9 +109,9 @@ Locked in CI by the cross-runtime harness K3 (positive: Python mints Ed25519 bun
 
 ### 1.6. Extraction Structural Gating (Phase 19A)
 
-**Claim:** Malformed, underspecified, or duplicate triplets are rejected before entering the Gödel algebra.
+**Claim:** On the non-shipping `api/` path (`MassSemanticEngine`), malformed, underspecified, or duplicate triplets are rejected before entering the Gödel algebra. `sum attest` does not run this validator.
 
-**Proof mechanism:** `ExtractionValidator` enforces: non-empty fields, length bounds (1–500 chars), illegal character rejection (control chars, JSON fragments), predicate canonicalization, and within-batch deduplication. 25 unit tests cover all gating logic.
+**Proof mechanism:** `ExtractionValidator` enforces: non-empty fields, length bounds (2–200 chars), illegal character rejection (control chars, JSON fragments under 10 chars), predicate canonicalization, and within-batch deduplication. 25 unit tests cover all gating logic.
 
 **Boundary:** This is structural validation, not semantic validation. A structurally valid triplet can still be semantically wrong (e.g., "cat||is_a||number"). Semantic validation requires the confidence calibration and deduplication layers, which are separate.
 

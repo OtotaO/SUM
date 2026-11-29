@@ -55,7 +55,7 @@ Run once per deployment:
 
 ```bash
 python -m scripts.generate_did_web \
-    --domain sum-demo.pages.dev \
+    --domain example.com \
     --out-dir single_file_demo/.well-known \
     --private-key-out keys/did_web_issuer.pem
 ```
@@ -64,7 +64,7 @@ Output:
 
 ```
 did:web issuer bootstrap complete.
-  DID:              did:web:sum-demo.pages.dev
+  DID:              did:web:example.com
   did:key (AKA):    did:key:z6Mk...
   DID document:     single_file_demo/.well-known/did.json
   did-key sidecar:  single_file_demo/.well-known/did-key.txt
@@ -86,8 +86,8 @@ Cloudflare Pages serves every file in the output directory (`single_file_demo/` 
 Verify after deploy:
 
 ```bash
-curl -sL https://sum-demo.pages.dev/.well-known/did.json | jq .id
-# → "did:web:sum-demo.pages.dev"
+curl -sL https://example.com/.well-known/did.json | jq .id
+# → "did:web:example.com"
 ```
 
 ### Signing with the `did:web` private key
@@ -106,17 +106,17 @@ with open("keys/did_web_issuer.pem", "rb") as f:
 
 cred = make_credential(
     subject={"axiom": "alice||like||cat"},
-    issuer="did:web:sum-demo.pages.dev",
+    issuer="did:web:example.com",
 )
 signed = sign_credential(
     cred,
     sk,
-    did_web_verification_method("sum-demo.pages.dev"),
+    did_web_verification_method("example.com"),
 )
 print(json.dumps(signed, indent=2))
 ```
 
-The `proof.verificationMethod` is now `did:web:sum-demo.pages.dev#key-1`. Any DIF-conformant verifier will:
+The `proof.verificationMethod` is now `did:web:example.com#key-1`. Any DIF-conformant verifier will:
 
 1. Resolve the DID by fetching `/.well-known/did.json` from the domain.
 2. Extract the `publicKeyMultibase` entry matching the `#key-1` fragment.

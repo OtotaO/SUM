@@ -193,7 +193,7 @@ Result: **PASS** in isolation.
 
 ### 18. Extraction structural validator (Phase 19A gating) ✅
 
-`ExtractionValidator` enforces: non-empty fields, 1–500 char length bounds, illegal char rejection (control chars, JSON fragments), predicate canonicalisation, within-batch dedup. 25 unit tests cover every gate.
+`ExtractionValidator` enforces: non-empty fields, 2–200 char length bounds, illegal char rejection (control chars, JSON fragments under 10 chars), predicate canonicalisation, within-batch dedup. Only the non-shipping `api/` path runs it; `sum attest` does not. 25 unit tests cover every gate.
 
 Verify: `pytest Tests/test_extraction_validator.py -q`
 Expected: all pass
@@ -655,7 +655,7 @@ Result: **PASS**.
 
 ### 75. Hero poster SVG + recording runbook ✅
 
-`docs/images/demo-poster.svg` fills the README hero slot. `docs/DEMO_RECORDING.md` is the 15-minute one-take recording runbook.
+`docs/images/demo-poster.svg` is a poster of the demo; the README does not embed it. `docs/DEMO_RECORDING.md` is the 15-minute one-take recording runbook.
 
 Verify: both files present; SVG renders inline on GitHub.
 Result: **PASS**.
@@ -813,7 +813,7 @@ Result: **PASS**.
 
 ### 98. `sum` CLI binary — agentic-first entry point ✅
 
-`pip install sum-engine` installs the `sum` binary on PATH with 16 subcommands (`attest`, `attest-batch`, `verify`, `verify-meaning`, `resolve`, `render`, `transform`, `compliance`, `frontier`, `meaning-diff`, `drift-budget`, `exchangeability`, `study`, `ledger`, `inspect`, `schema`). Stdin/stdout JSON contract, Unix-composable (`sum attest | jq`, `curl -d @bundle.json`). Under 100 ms cold-start for `sum --help` / `sum --version` (heavy imports lazy).
+`pip install sum-engine` installs the `sum` binary on PATH with 19 subcommands (`attest`, `attest-batch`, `verify`, `verify-meaning`, `resolve`, `render`, `transform`, `compliance`, `frontier`, `meaning-diff`, `depth-diff`, `drift-budget`, `exchangeability`, `study`, `mint-meaning`, `mint-chain`, `ledger`, `inspect`, `schema`). Stdin/stdout JSON contract, Unix-composable (`sum attest | jq`, `curl -d @bundle.json`). Under 100 ms cold-start for `sum --help` / `sum --version` (heavy imports lazy).
 
 Verify: `pip install -e '.[sieve]' && echo "Alice likes cats." | sum attest --extractor=sieve | sum verify`
 Expected: `sum: ✓ verified 1 axiom(s)`
@@ -926,7 +926,7 @@ Result: **PASS** (file present at `scripts/bench/corpora/seed_long_paragraphs.js
 
 ### 112. `POST /api/render` Worker route ✅
 
-`worker/src/routes/render.ts` — replaces the prior 501 stub. Validate → quantize → cache_key → (cache hit?) → `applyDensity` → canonical-or-LLM branch → cache write → JSON `RenderResult`. Anthropic provider (`claude-haiku-4-5-20251001` is the production default) via direct API or optional Cloudflare AI Gateway. Canonical-path branch (all LLM axes neutral, density possibly non-default) skips the LLM entirely — deterministic prose composition. Live response includes `tome`, `triples_used`, `drift`, `cache_status`, `llm_calls_made`, `wall_clock_ms`, `quantized_sliders`, `render_id`, and a `render_receipt` (feature 114).
+`worker/src/routes/render.ts` — replaces the prior 501 stub. Validate → quantize → cache_key → (cache hit?) → `applyDensity` → canonical-or-LLM branch → cache write → JSON `RenderResult`. Anthropic provider (`claude-haiku-4-5-20251001` is the production default) via direct API or optional Cloudflare AI Gateway. Canonical-path branch (all LLM axes neutral, density possibly non-default) skips the LLM entirely — deterministic prose composition. Live response includes `tome`, `triples_used`, `drift`, `cache_status`, `llm_calls_made`, `wall_clock_ms`, `quantized_sliders`, `render_id`, and, when signing is configured and succeeds, a `render_receipt` (feature 114).
 
 Verify: `curl -sS -X POST https://sum-demo.ototao.workers.dev/api/render -H 'content-type: application/json' -d '{"triples":[["alice","graduated","2012"]],"slider_position":{"density":1.0,"length":0.5,"formality":0.5,"audience":0.5,"perspective":0.5}}' | jq 'keys'`
 Expected: `["cache_status","drift","llm_calls_made","quantized_sliders","render_id","render_receipt","tome","triples_used","wall_clock_ms"]`
@@ -944,7 +944,7 @@ Result: **PASS** (live).
 
 Produces `sum.render_receipt.v1`: Ed25519 (RFC 8032) signature over JCS-canonical (RFC 8785) UTF-8 bytes of the payload, wrapped as detached JWS (RFC 7515 §A.5) with `b64: false` per RFC 7797. Payload binds `render_id`, `sliders_quantized`, `triples_hash`, `tome_hash`, `model` (sourced from the API's reported `model` field, NOT the configured-default — see [`docs/RENDER_RECEIPT_FORMAT.md`](RENDER_RECEIPT_FORMAT.md) §1.1), `provider`, `signed_at`, `digital_source_type` (C2PA v2.2 taxonomy: `trainedAlgorithmicMedia` for LLM path, `algorithmicMedia` for canonical path).
 
-Verify: see PROOF_BOUNDARY §1.8; spec + worked example in [`docs/RENDER_RECEIPT_FORMAT.md`](RENDER_RECEIPT_FORMAT.md) §A. Live `/api/render` response includes a `render_receipt` block with three-segment detached JWS.
+Verify: see PROOF_BOUNDARY §1.8; spec + worked example in [`docs/RENDER_RECEIPT_FORMAT.md`](RENDER_RECEIPT_FORMAT.md) §A. When signing is configured and succeeds, the live `/api/render` response includes a `render_receipt` block with three-segment detached JWS.
 Result: **PASS** (live; v0.9.B browser verifier and v0.9.C Python verifier are queued in [`docs/NEXT_SESSION_PLAYBOOK.md`](NEXT_SESSION_PLAYBOOK.md) to lock the negative-path proof across runtimes).
 
 ### 115. TypeScript axis-prompt mirror (`worker/src/render/axis_prompts.ts`) ✅

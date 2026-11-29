@@ -54,8 +54,9 @@ export const REQUIRED_PAYLOAD_FIELDS = Object.freeze({
 export const KNOWN_CRIT_EXTENSIONS = new Set(["b64"]);
 
 // The protected-header rule, the same in jose_envelope.py: size limits (the
-// libraries' own limits differ, joserfc's by version and jose has none), the
-// type joserfc requires of each registered JWS header name (RFC 7515 section
+// libraries' own limits differ, joserfc's by version and jose has none), no
+// member but alg and the registered JWS header names, the type joserfc
+// requires of each registered JWS header name (RFC 7515 section
 // 4.1, plus b64 from RFC 7797; alg is checked against the algorithm registry
 // instead), and a strict UTF-8 decoder that keeps a BOM (ignoreBOM) so
 // JSON.parse refuses it, as Python's decode and json.loads do. The default
