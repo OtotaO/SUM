@@ -7,7 +7,7 @@ once per deployment; commit the DID document, protect the private key.
 
 Usage:
 
-    python -m scripts.generate_did_web --domain sum-demo.pages.dev \\
+    python -m scripts.generate_did_web --domain example.com \\
         --out-dir single_file_demo/.well-known \\
         --private-key-out keys/did_web_issuer.pem
 
@@ -64,7 +64,7 @@ def _parse_args() -> argparse.Namespace:
     )
     p.add_argument(
         "--domain", required=True,
-        help="Hosted domain for the issuer (e.g. 'sum-demo.pages.dev'). "
+        help="Hosted domain for the issuer (e.g. 'example.com'). "
              "No scheme, no trailing slash.",
     )
     p.add_argument(

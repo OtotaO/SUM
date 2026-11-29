@@ -1,5 +1,5 @@
 /**
- * ProvenanceRecord — JavaScript port of internal/infrastructure/provenance.py.
+ * ProvenanceRecord — JavaScript port of sum_engine_internal/infrastructure/provenance.py.
  *
  * Byte-identical prov_id computation across Python and JavaScript. The
  * content-addressability contract:
@@ -9,22 +9,16 @@
  * holds in both runtimes because (a) the JCS canonicalizer is
  * byte-identical (verified by scripts/verify_jcs_byte_identity.py) and
  * (b) SHA-256 is universal. A ProvenanceRecord minted in Python produces
- * the same prov_id as the JS port produces on the same fields — which
- * means the AkashicLedger (Python) and the single-file demo artifact
- * (JS, browser) agree on axiom-evidence identity without any schema
- * negotiation.
+ * the same prov_id as the JS port produces on the same fields.
  *
  * Scope matches provenance.py exactly. Field invariants are validated on
  * construction; the same invariants that raise InvalidProvenanceError in
  * Python raise new Error() here with message-substring matches so
  * cross-runtime error paths stay debuggable.
  *
- * No dependencies. Pure ES2015+. Works in Node ≥ 14 and every modern
- * browser. SHA-256 uses Node's ``crypto.createHash`` when available, or
- * falls back to the async ``crypto.subtle.digest`` (browser path, which
- * returns a Promise and therefore makes ``computeProvId`` an async
- * function in that environment — see ``computeProvIdAsync`` for the
- * browser API).
+ * No dependencies. Node (CommonJS); index.html does not load it.
+ * ``computeProvId`` hashes with Node's ``crypto.createHash``;
+ * ``computeProvIdAsync`` uses ``crypto.subtle.digest`` where present.
  */
 'use strict';
 
@@ -147,8 +141,6 @@ function provenanceRecord({
 
 /**
  * Synchronous prov_id computation using Node's built-in crypto.
- * Falls through to throwing in browser environments — use
- * ``computeProvIdAsync`` there.
  *
  * @param {object} record
  * @returns {string}  "prov:" + 32 hex chars
@@ -162,8 +154,7 @@ function computeProvId(record) {
 }
 
 /**
- * Async prov_id computation using WebCrypto. Works in both Node (where
- * globalThis.crypto.subtle is available since Node 19) and browsers.
+ * Async prov_id computation using WebCrypto where present.
  *
  * @param {object} record
  * @returns {Promise<string>}

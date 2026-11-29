@@ -347,7 +347,7 @@ def did_web_verification_method(domain: str, key_id: str = "key-1") -> str:
     """Compose the `verificationMethod` URI for a `did:web` issuer.
 
     Args:
-        domain: The hosted domain (e.g. "sum-demo.pages.dev"). MUST NOT
+        domain: The hosted domain (e.g. "example.com"). MUST NOT
                 include a scheme or trailing slash — the `did:web` method
                 specification derives `https://{domain}/.well-known/did.json`
                 from the domain alone.

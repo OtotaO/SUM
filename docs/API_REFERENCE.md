@@ -37,7 +37,7 @@ The hosted demo is at `https://sum-demo.ototao.workers.dev`. Self-hosted deploym
 
 ### 2.2 Authentication
 
-**None.** The API is unauthenticated and rate-limited at the Cloudflare edge. The hosted Worker never accepts secrets from clients — all server-side keys (Anthropic, OpenAI, Ed25519 signing JWK) are configured via `wrangler secret put` in the `worker/` directory.
+**None.** The API is unauthenticated and rate-limited by the Worker's own code (§2.7). All server-side keys (Anthropic, OpenAI, Ed25519 signing JWK) are configured via `wrangler secret put` in the `worker/` directory.
 
 If you operate your own deployment and want client auth, layer a Cloudflare Access policy or your own API gateway in front of the Worker. The Worker itself does not enforce auth.
 
@@ -47,14 +47,14 @@ All JSON request bodies must be `Content-Type: application/json`. Successful JSO
 
 ### 2.4 Baseline security headers
 
-Every response — JSON, JWKS, or static asset — passes through `applyBaselineHeaders()` in `worker/src/index.ts` and gets:
+Every response on the paths `wrangler.toml` routes to the Worker first (`/api/*` and `/.well-known/*`) passes through `withBaselineHeaders()` in `worker/src/index.ts` and gets:
 
 ```
 X-Content-Type-Options: nosniff
 X-Frame-Options: DENY
 Referrer-Policy: no-referrer
 Strict-Transport-Security: max-age=31536000; includeSubDomains
-Content-Security-Policy: default-src 'none'; script-src 'unsafe-inline';
+Content-Security-Policy: default-src 'none'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval';
                          style-src 'unsafe-inline'; connect-src 'self';
                          img-src 'self' data:; font-src 'self';
                          base-uri 'none'; form-action 'none';
@@ -79,28 +79,29 @@ Plus an HTTP status code from the per-route documentation. There is no machine-r
 
 ### 2.6 Caching
 
-Mutating endpoints (`/api/complete`, `/api/qid`, `/api/render`, `/api/transform`) set `Cache-Control: no-store` on the response so intermediaries do not cache them. The `/api/render` endpoint maintains its own KV cache keyed by `sha256(sliders + triples)`; that cache is **server-side and transparent to callers** (response is identical whether `cache_status` is `"hit"` or `"miss"`, only the latency and the `cache_status` field differ).
+On the mutating endpoints (`/api/complete`, `/api/qid`, `/api/render`, `/api/transform`), the route handlers' own responses set `Cache-Control: no-store` so intermediaries do not cache them; the rate-limit and admission 429 and 503 responses and the Worker's catch-all 500 do not set it. The `/api/render` endpoint maintains its own KV cache keyed by `sha256(sliders + triples)`; that cache is **server-side and transparent to callers** (response is identical whether `cache_status` is `"hit"` or `"miss"`, except the latency, `cache_status`, and `llm_calls_made`, which is `0` on a hit).
 
 The two `/.well-known/*` endpoints are read-mostly and set `Cache-Control: public, max-age=3600` (1 hour). Verifiers should respect this and re-fetch on cache miss; do not pin a specific JWKS forever, since key rotation will silently break verification when the hosted JWK rotates out.
 
 ### 2.7 Rate limiting
 
-The hosted Worker applies a **per-IP application-layer rate limit** on the LLM-spending routes (it protects the operator's API credits). Full policy in [`docs/PUBLIC_API_RATE_LIMITS.md`](PUBLIC_API_RATE_LIMITS.md); summary:
+The hosted Worker applies a **per-IP application-layer rate limit** on its API routes (it protects the operator's API credits and the Worker's budget). Full policy in [`docs/PUBLIC_API_RATE_LIMITS.md`](PUBLIC_API_RATE_LIMITS.md); summary:
 
 | Route | Mode | Limit | Window |
 |---|---|---|---|
-| `/api/render`, `/api/transform` | operator-keyed (no BYO header) | **5** | 24 h |
-| `/api/render`, `/api/transform` | BYO-key (`X-Render-LLM-Key-Anthropic` or `-OpenAI`) | **100** | 1 h |
-| `/api/complete` | operator-keyed | **5** | 24 h |
+| `/api/render` LLM path, `/api/complete` | operator key (shared bucket) | **5** | UTC day |
+| `/api/render` LLM path | BYO key for the selected provider (`X-Render-LLM-Key-Anthropic` or `-OpenAI`) | **100** | UTC hour |
+| `/api/render` canonical path, `/api/transform` | — (shared bucket) | **100** | UTC hour |
+| `/api/qid` | — | **60** | UTC hour |
 | `/.well-known/*` | — | **no limit** | — (verifiers must not be throttled) |
 
-Over-quota responses return **`429`** with `x-ratelimit-limit` / `-remaining` / `-reset` headers and an `error` + `remediation` body (supply a BYO key for the 100/h bucket, wait for the window to reset, or run locally via `pip install 'sum-engine[openai]'`). The `/.well-known/*` trust-loop endpoints are deliberately unlimited so receipt verification never gets rate-limited.
+Per-IP over-quota responses return **`429`** with `x-ratelimit-limit` / `-remaining` / `-reset` headers and an `error` + `remediation` body. The `/.well-known/*` trust-loop endpoints are deliberately unlimited so receipt verification never gets rate-limited.
 
 ---
 
 ## 3. `POST /api/render`
 
-The primary integration verb. Takes a list of `(subject, predicate, object)` triples and a 5-axis slider position, returns a slider-conditioned tome plus an optional signed receipt that proves the tome was rendered from those exact triples under those exact slider settings.
+The primary integration verb. Takes a list of `(subject, predicate, object)` triples and a 5-axis slider position, returns a slider-conditioned tome plus an optional signed receipt that binds the tome to the triples the density slider kept (`triples_used`) and the quantized slider position (`sliders_quantized`).
 
 ### 3.1 Request
 
@@ -185,8 +186,8 @@ Field semantics:
 | `tome` | The rendered prose. UTF-8. The signed `tome_hash` covers exactly these bytes. |
 | `triples_used` | The subset of input triples that survived the `density` slider. May be smaller than the input. |
 | `drift` | Per-axis fact-preservation drift measurements — shape `[{ "axis", "value", "threshold", "classification" }]`. **The hosted Worker always returns this empty (`[]`):** it does not re-extract triples from the rendered tome, so it computes no drift. The Python slider bench is the canonical source for per-axis fact-preservation/drift (see `docs/SLIDER_CONTRACT.md` for the formulas and thresholds). The field is present for schema stability and may be populated by non-Worker render paths. |
-| `cache_status` | `"hit"`, `"miss"`, or `"bypass"` (when `force_render: true`). |
-| `llm_calls_made` | `0` for the canonical-deterministic path, `1` for the LLM path. |
+| `cache_status` | `"hit"` or `"miss"`. |
+| `llm_calls_made` | `0` for the canonical-deterministic path and for a cache hit, `1` for an LLM-path render. |
 | `wall_clock_ms` | Server-side wall clock for the render (excludes network latency). |
 | `quantized_sliders` | The sliders after binning (each non-density axis snaps to 5 bins). The signed receipt covers these, **not** the original request sliders. |
 | `render_id` | `sha256(cache_key + tome)[:16]`. Stable identifier for this exact (sliders, triples, tome) tuple. |
@@ -211,10 +212,10 @@ When present, `render_receipt` is the load-bearing field for any caller that wan
 |---|---|---|
 | `render_id` | `string` | Same value as the top-level `render_id`. |
 | `sliders_quantized` | object | The 5-axis slider position **after** binning. |
-| `triples_hash` | `string` | `sha256-{hex}` over the JCS-canonical bytes of the lex-sorted triples. |
+| `triples_hash` | `string` | `sha256-{hex}` over the JCS-canonical bytes of the triples sorted componentwise by Unicode code point. |
 | `tome_hash` | `string` | `sha256-{hex}` over the UTF-8 bytes of `tome`. |
 | `model` | `string` | The actual model identifier the LLM provider returned, or `"canonical-deterministic-v0"` for the no-LLM path. |
-| `provider` | `"anthropic"` \| `"openai"` \| `"cf-ai-gateway-anthropic"` \| `"canonical-path"` | Which backend produced the tome. |
+| `provider` | `"anthropic"` \| `"openai"` \| `"cf-ai-gateway-anthropic"` \| `"cf-ai-gateway-openai"` \| `"canonical-path"` | Which backend produced the tome. |
 | `signed_at` | `string` | ISO 8601 UTC timestamp at the moment the JWS was produced. Verifiers read it in the receipt timestamp form of [`RENDER_RECEIPT_FORMAT.md`](RENDER_RECEIPT_FORMAT.md) §6.1 (see that file's §6.2). |
 | `digital_source_type` | `"trainedAlgorithmicMedia"` \| `"algorithmicMedia"` | C2PA terminology. The first means LLM-generated; the second means deterministic. |
 
@@ -242,16 +243,16 @@ The full verifier algorithm is documented in [`docs/RENDER_RECEIPT_FORMAT.md`](R
      { algorithms: ["EdDSA"] }
    );
    ```
-5. **Re-derive** `triples_hash` from the triples you sent and `tome_hash` from the response's `tome`. Compare to the receipt's claimed values. Mismatch ⇒ the receipt does not bind the bytes you have.
+5. **Re-derive** `triples_hash` from the response's `triples_used` (the triples the density slider kept) and `tome_hash` from the response's `tome`. Compare to the receipt's claimed values. Mismatch ⇒ the receipt does not bind the bytes you have.
 6. **Optional**: pin a max-age window on `signed_at` to refuse very old receipts.
 
-A working browser implementation is in [`single_file_demo/receipt_verifier.js`](../single_file_demo/receipt_verifier.js). A Node implementation is in [`standalone_verifier/`](../standalone_verifier/). A Python implementation is `sum_engine_internal/render_receipt/verifier.py`. All three accept the same receipt bytes.
+A working browser implementation is in [`single_file_demo/receipt_verifier.js`](../single_file_demo/receipt_verifier.js). A Python implementation is `sum_engine_internal/render_receipt/verifier.py`. Both accept the same receipt bytes.
 
 ### 3.5 Errors
 
 | Status | Trigger | Body |
 |---|---|---|
-| 400 | Body missing, not valid JSON or UTF-8, or not an object | `{ "error": "invalid JSON body" }` or `{ "error": "body must be an object" }` |
+| 400 | Body missing, not valid JSON or UTF-8, or not an object | `{ "error": "missing JSON body" }`, `{ "error": "invalid JSON body" }` or `{ "error": "body must be an object" }` |
 | 400 | `triples` missing, empty or over 256 items | `{ "error": "triples must contain 1 to 256 items" }` |
 | 400 | A triple that is not three nonempty strings of at most 512 characters | `{ "error": "each triple must contain three nonempty strings of at most 512 characters" }` |
 | 400 | A triple string contains a lone UTF-16 surrogate (not well-formed Unicode) | `{ "error": "triple text must be well-formed Unicode (no lone surrogates)" }` |
@@ -381,7 +382,7 @@ Each resolved term has either an `id` (a Wikidata QID like `Q7186` or PID like `
 
 Every term is checked before any lookup, so one bad term refuses the whole request. A `kind` or `lang` of `null` means the default (`item`, `en`). A term whose `text` is missing or empty, or well-formed and over 200 UTF-16 code units, is not an error: it comes back with `id: null` and `reason` `empty-text` or `text-too-long` in a 200 response.
 
-The Worker uses Cloudflare's Cache API (not KV) to memoise resolutions for 30 days. Cache misses or Wikidata transient errors surface as `id: null` with a descriptive `reason`; the request itself still returns 200.
+The Worker uses Cloudflare's Cache API (not KV) to memoise resolutions for 30 days. A Wikidata HTTP error or API error surfaces as `id: null` with a descriptive `reason`, and the request still returns 200; a network failure or a reply that is not JSON fails the request with 500.
 
 ---
 
@@ -477,7 +478,7 @@ There is no 404 on this endpoint — absence of an env var produces an empty-lis
 
 ## 8. `POST /api/transform`
 
-Generic transform-registry dispatch — the substrate sibling of `/api/render`, emitting `sum.transform_receipt.v1` instead of `sum.render_receipt.v1`. Same signing path (Ed25519 / JCS / detached JWS), same per-IP rate limiting and BYO-key headers as `/api/render`.
+Generic transform-registry dispatch — the substrate sibling of `/api/render`, emitting `sum.transform_receipt.v1` instead of `sum.render_receipt.v1`. Same signing path (Ed25519 / JCS / detached JWS) as `/api/render`; it shares the canonical path's per-IP limit (§2.7).
 
 **Worker registry scope (important).** The Worker registers the **`slider`** transform only, and only its **canonical (deterministic) path** — `density` quantization with all four LLM axes at the neutral `0.5`. The `extract` and `compose` transforms are **Python-CLI-only** (`sum transform apply extract|compose`); they are not on the Worker. A `slider` request with any LLM axis off-centre returns **`501`** (the Worker's LLM-axis dispatch is not yet wired) — use [`/api/render`](#3-post-apirender) for LLM-conditioned renders, which produces a render receipt rather than a transform receipt.
 
@@ -543,8 +544,7 @@ wrangler deploy
 echo "$ANTHROPIC_KEY" | wrangler secret put ANTHROPIC_API_KEY
 
 # Required for receipt signing (without these, /api/render returns
-# a tome but no `render_receipt` field, and /.well-known/jwks.json
-# returns 503):
+# a tome but no `render_receipt` field):
 echo "$ED25519_PRIVATE_JWK_JSON" | wrangler secret put RENDER_RECEIPT_SIGNING_JWK
 echo "sum-receipt-yyyy-mm"        | wrangler secret put RENDER_RECEIPT_SIGNING_KID
 
@@ -566,18 +566,13 @@ RENDER_RECEIPT_REVOKED_KIDS = '{"schema": "sum.revoked_kids.v1", "issued_at": ".
 | `RENDER_CACHE` | KV binding | `/api/render` re-runs every call; `cache_status` is always `"miss"` |
 | `CF_AI_GATEWAY_BASE` | plaintext var | LLM calls go direct to provider instead of through the gateway |
 
-Generating an Ed25519 JWK pair: `bun scripts/cert/gen_render_keypair.ts` writes the private JWK to `/tmp/private.jwk` and the public JWKS to `/tmp/render_receipt_public.jwks`. Then:
+Generating an Ed25519 JWK pair: `scripts/cert/gen_render_keypair.ts` writes the private JWK to `/tmp/render_receipt_private.jwk` and the public JWKS to `/tmp/render_receipt_public.jwks`. Then:
 
 ```bash
-wrangler secret put RENDER_RECEIPT_SIGNING_JWK < /tmp/private.jwk
+wrangler secret put RENDER_RECEIPT_SIGNING_JWK < /tmp/render_receipt_private.jwk
 wrangler secret put RENDER_RECEIPT_SIGNING_KID  # paste the kid string at the prompt
-# Public JWKS goes in the Cloudflare dashboard as a plaintext variable
-# (escaping inline JSON in wrangler.toml is fragile):
-#   Worker → Settings → Variables → add RENDER_RECEIPT_PUBLIC_JWKS
-#   paste the contents of /tmp/render_receipt_public.jwks
+# Public JWKS goes in wrangler.toml [vars] (see its comments)
 ```
-
-The same procedure is documented in `worker/wrangler.toml` comments.
 
 ---
 
@@ -666,7 +661,7 @@ async function renderAndVerify(triples, sliders) {
     }
     return a.length - b.length;
   };
-  const sortedTriples = [...triples].map((t) => [...t]).sort((a, b) => {
+  const sortedTriples = [...result.triples_used].map((t) => [...t]).sort((a, b) => {
     for (let i = 0; i < 3; i++) {
       const order = cmpCodepoints(a[i], b[i]);
       if (order) return order;
