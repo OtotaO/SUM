@@ -3,8 +3,8 @@
  *
  * Thin wrapper over ``standalone_verifier/math.js``. Exposes the API
  * shape SUM's Node-side consumers want (axiomKey, encodeChunkState,
- * mintPrime alias) plus the browser-specific async variant of
- * derivePrime that uses WebCrypto when available.
+ * mintPrime alias) plus an async variant of derivePrime that uses
+ * WebCrypto when available.
  *
  * Contract locked by scripts/verify_godel_cross_runtime.py: for every
  * axiom key SUM might emit, ``mintPrime(key)`` here produces the same
@@ -33,10 +33,8 @@ const {
 } = require('../standalone_verifier/math');
 
 /**
- * Async WebCrypto variant of derivePrime. Use in browser environments
- * where Node's ``crypto.createHash`` is not present (math.js's sync
- * derivePrime requires Node). Returns the same BigInt as the sync path
- * on identical input.
+ * Async WebCrypto variant of derivePrime. Returns the same BigInt as
+ * the sync path on identical input.
  */
 async function derivePrimeAsync(axiomKey) {
   const subtle = (globalThis.crypto && globalThis.crypto.subtle) || null;

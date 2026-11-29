@@ -8,9 +8,8 @@
 //   everything else → static assets from ../single_file_demo/ via the
 //                     ASSETS binding (see wrangler.toml [assets]).
 //
-// Security headers are applied at the Response level via withBaseline-
-// Headers() on the paths wrangler.toml routes to the Worker first
-// (run_worker_first); other static assets do not reach this code.
+// Security headers are applied at the Response level via applyBaseline-
+// Headers() so they hold for both the API routes and the static assets.
 // The old Pages `_headers` file is kept in single_file_demo/ as the
 // spec-of-record for the semantics we port here; any future edit to one
 // must touch the other (CI gate in follow-up).

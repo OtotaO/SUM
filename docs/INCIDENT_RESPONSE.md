@@ -22,7 +22,7 @@ The Ed25519 key under the active `kid` (currently `sum-render-2026-04-27-1`, ser
 **Containment.** Immediately:
 1. Rotate the signing key. Generate a new keypair locally:
    ```
-   cd worker && npx tsx ../scripts/cert/gen_render_keypair.ts sum-render-<YYYY-MM-DD>-1
+   npx tsx scripts/cert/gen_render_keypair.ts sum-render-<YYYY-MM-DD>-1
    ```
 2. Upload the new private JWK as a Worker secret:
    ```

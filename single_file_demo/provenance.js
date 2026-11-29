@@ -9,10 +9,7 @@
  * holds in both runtimes because (a) the JCS canonicalizer is
  * byte-identical (verified by scripts/verify_jcs_byte_identity.py) and
  * (b) SHA-256 is universal. A ProvenanceRecord minted in Python produces
- * the same prov_id as the JS port produces on the same fields — which
- * means the AkashicLedger (Python) and the single-file demo artifact
- * (JS, browser) agree on axiom-evidence identity without any schema
- * negotiation.
+ * the same prov_id as the JS port produces on the same fields.
  *
  * Scope matches provenance.py exactly. Field invariants are validated on
  * construction; the same invariants that raise InvalidProvenanceError in

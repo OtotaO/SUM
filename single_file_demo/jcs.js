@@ -47,9 +47,7 @@
  *   everything else    passed through as UTF-8
  *
  * No dependencies. Pure ES2015+, CommonJS, for Node ≥ 14; index.html
- * carries its own inline port. Intended as the canonicalization substrate for the
- * single-file SUM demo artifact (paste-into-Claude) — provenance IDs
- * and any future signed bundle use it.
+ * carries its own inline port.
  */
 'use strict';
 
