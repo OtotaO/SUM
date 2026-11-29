@@ -93,7 +93,7 @@ module.exports = {
   // Re-exported primality.
   isPrime,
   nextPrime,
-  // Derivation — sync (Node) + async (browser WebCrypto).
+  // Derivation — sync + async (WebCrypto where present).
   derivePrime,
   derivePrimeAsync,
   derivePrimeV2,

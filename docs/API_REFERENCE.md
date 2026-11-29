@@ -95,7 +95,7 @@ The hosted Worker applies a **per-IP application-layer rate limit** on its API r
 | `/api/qid` | — | **60** | UTC hour |
 | `/.well-known/*` | — | **no limit** | — (verifiers must not be throttled) |
 
-Per-IP over-quota responses return **`429`** with `x-ratelimit-limit` / `-remaining` / `-reset` headers and an `error` + `remediation` body (supply a BYO key for the 100/h bucket, wait for the window to reset, or run locally via `pip install 'sum-engine[openai]'`). The `/.well-known/*` trust-loop endpoints are deliberately unlimited so receipt verification never gets rate-limited.
+Per-IP over-quota responses return **`429`** with `x-ratelimit-limit` / `-remaining` / `-reset` headers and an `error` + `remediation` body. The `/.well-known/*` trust-loop endpoints are deliberately unlimited so receipt verification never gets rate-limited.
 
 ---
 

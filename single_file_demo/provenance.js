@@ -141,8 +141,6 @@ function provenanceRecord({
 
 /**
  * Synchronous prov_id computation using Node's built-in crypto.
- * Falls through to throwing in browser environments — use
- * ``computeProvIdAsync`` there.
  *
  * @param {object} record
  * @returns {string}  "prov:" + 32 hex chars
@@ -156,8 +154,7 @@ function computeProvId(record) {
 }
 
 /**
- * Async prov_id computation using WebCrypto. Works in both Node (where
- * globalThis.crypto.subtle is available since Node 19) and browsers.
+ * Async prov_id computation using WebCrypto where present.
  *
  * @param {object} record
  * @returns {Promise<string>}
