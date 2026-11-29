@@ -85,7 +85,7 @@ continuation state lives in the private memory that auto-loads each session, and
    was the first PyPI release (2026-04-22); `[0.2.0]` /`[0.2.1]`
    are hygiene fixes; `[0.3.0]` (2026-04-23) added the agentic
    introspection surface (`sum ledger`, `sum inspect`, `sum schema`).
-   Tagged sections follow up to the current release; `[Unreleased]`
+   Versioned sections follow, up to the current release; `[Unreleased]`
    holds what merged after it.
 2. **[`docs/PROOF_BOUNDARY.md`](docs/PROOF_BOUNDARY.md)** — proved-vs-
    measured discipline for every claim in the repo. Section 1.3.1 covers
@@ -139,8 +139,8 @@ continuation state lives in the private memory that auto-loads each session, and
    receipt does and does NOT prove), key rotation cadence, C2PA
    `digital_source_type` alignment. Source-of-truth for every
    receipt-related claim PR A or any future doc-pass writes.
-9. **[`CHANGELOG.md`](CHANGELOG.md) `[0.4.0]` to `[0.6.0]`** — the
-   v0.4 → v0.9.A.2 arc. v0.4 NLI audit
+9. **[`CHANGELOG.md`](CHANGELOG.md) `[0.4.0]`** — its Phase E.1
+   v0.4 to v0.8 subsections; v0.9.A to v0.9.A.2 have no entry of their own. v0.4 NLI audit
    verified the slider product claim; v0.5 Worker render path + slider
    UI; v0.6 long-doc scale verification (n=16); v0.7 prompt hardening
    eliminated catastrophic outliers; v0.8 four-layer defence against
@@ -235,7 +235,7 @@ recommended order T5 → T1 → T4 → T2 → T3):
 - T3 — DKW worst-case bounds for render receipt trust scope: **OPEN** (needs `sum.slider_drift_bench.v1` receipts)
 
 **Internal research surfaces (NOT shipping, but present in repo):**
-- `api/quantum_router.py` + `quantum_main.py` — FastAPI surface with 26+ endpoints (`/state`, `/sync`, `/branch`, `/merge`, `/zk/prove`, `/zk/verify`, `/peers`, `/time-travel`, `/auth/token`, etc.). about 1,876 lines of working code, 58/58 tests pass via pytest default discovery (`Tests/test_phase13_zenith.py`, `test_phase14_ouroboros.py`, `test_phase15_abi.py`, `test_browser_extension.py`). NOT in PyPI wheel (`pyproject.toml` excludes `api*`); NOT in live Worker; NOT in dogfood quickstart. Banners at top of both files explain. **Promote to a shipping `[api]` extra only if a named buyer or grant deliverable explicitly references one of the endpoint clusters.** Demoted 2026-05-30 per operator decision following deeper-audit triage; of the substrate it composes, `GodelStateAlgebra` and `AkashicLedger` are reachable from the shipping `sum_cli` entry point; `OuroborosVerifier`, `DivisibilityWitness` (renamed from `ZKSemanticProver`; not zero-knowledge), and `EpistemicMeshNetwork` are reached only by `api/`, bench runners, and tests (import-graph walk, 2026-09-02).
+- `api/quantum_router.py` + `quantum_main.py` — FastAPI surface with 26+ endpoints (`/state`, `/sync`, `/branch`, `/merge`, `/zk/prove`, `/zk/verify`, `/peers`, `/time-travel`, `/auth/token`, etc.). working code, 58/58 tests pass via pytest default discovery (`Tests/test_phase13_zenith.py`, `test_phase14_ouroboros.py`, `test_phase15_abi.py`, `test_browser_extension.py`). NOT in PyPI wheel (`pyproject.toml` excludes `api*`); NOT in live Worker; NOT in dogfood quickstart. Banners at top of both files explain. **Promote to a shipping `[api]` extra only if a named buyer or grant deliverable explicitly references one of the endpoint clusters.** Demoted 2026-05-30 per operator decision following deeper-audit triage; of the substrate it composes, `GodelStateAlgebra` and `AkashicLedger` are reachable from the shipping `sum_cli` entry point; `OuroborosVerifier`, `DivisibilityWitness` (renamed from `ZKSemanticProver`; not zero-knowledge), and `EpistemicMeshNetwork` are reached only by `api/`, bench runners, and tests (import-graph walk, 2026-09-02).
 
 If you're about to make a change and want to know what's already deferred,
 check the task list for items marked "deferred" (Wikidata QIDs SPARQL

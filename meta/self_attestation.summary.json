@@ -1,6 +1,6 @@
 {
   "schema": "sum.self_attestation.v1",
-  "issued_at": "2026-11-29T12:43:03Z",
+  "issued_at": "2026-11-29T12:57:38Z",
   "doc_count": 6,
   "docs": [
     {
@@ -14,12 +14,12 @@
     },
     {
       "path": "CHANGELOG.md",
-      "source_uri": "sha256:cf13cc603a3aa396f82e68c6658c54f536cc0a80ad8d7e0d58aa8c67fb522c60",
+      "source_uri": "sha256:c59f712534c261687e37730d124a675f2755c3c643f7afc1fa5c0054d038add5",
       "input_format": "markdown",
       "converter": "passthrough",
-      "markdown_sha256": "cf13cc603a3aa396f82e68c6658c54f536cc0a80ad8d7e0d58aa8c67fb522c60",
-      "axiom_count": 688,
-      "state_integer_digits": 12962
+      "markdown_sha256": "c59f712534c261687e37730d124a675f2755c3c643f7afc1fa5c0054d038add5",
+      "axiom_count": 691,
+      "state_integer_digits": 13017
     },
     {
       "path": "docs/PROOF_BOUNDARY.md",
