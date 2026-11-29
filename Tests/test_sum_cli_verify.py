@@ -297,3 +297,28 @@ class TestMalformedInput:
         path = _write_bundle(tmp_path, bundle)
         code, _ = _run_verify(path)
         assert code == 2
+
+
+# ─── 6. State reconstruction ───────────────────────────────────────
+
+
+class TestStateReconstruction:
+    """verify rebuilds the state as the product of the distinct primes (the
+    LCM, since distinct axioms get distinct primes) instead of folding
+    math.lcm, which was quadratic in the axiom count. A repeated tome line
+    adds nothing to the LCM, so it must not change the state."""
+
+    def test_a_repeated_tome_line_leaves_the_state_unchanged(self, tmp_path):
+        bundle = _mint_signed_bundle(signing_key=None, with_ed25519=False)
+        lines = bundle["canonical_tome"].splitlines()
+        axiom = next(line for line in lines if line.startswith("The "))
+        bundle["canonical_tome"] = "\n".join(lines + [axiom]) + "\n"
+        bundle.pop("axiom_count", None)
+        code, _ = _run_verify(_write_bundle(tmp_path, bundle))
+        assert code == 0
+
+    def test_a_state_off_by_one_still_fails(self, tmp_path):
+        bundle = _mint_signed_bundle(signing_key=None, with_ed25519=False)
+        bundle["state_integer"] = str(int(bundle["state_integer"]) + 1)
+        code, _ = _run_verify(_write_bundle(tmp_path, bundle))
+        assert code == 1
