@@ -1,13 +1,13 @@
 /**
  * RFC 8785 JSON Canonicalization Scheme (JCS) — JavaScript port.
  *
- * Byte-identical to ``sum_engine_internal/infrastructure/jcs.py``. The two
+ * Port of ``sum_engine_internal/infrastructure/jcs.py``. The two
  * implementations are cross-verified by hand with
  * ``scripts/verify_jcs_byte_identity.py`` against a fixture corpus: every
  * input must produce the same UTF-8 bytes from both runtimes. Any
- * divergence is a correctness regression. CI runs only test_jcs.js.
+ * divergence is a correctness regression.
  *
- * Scope matches the Python side exactly:
+ * Scope (a subset of the Python side, which also canonicalizes floats):
  *   object (plain object, string keys)
  *   array
  *   string

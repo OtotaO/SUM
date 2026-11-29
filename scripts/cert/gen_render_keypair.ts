@@ -9,11 +9,9 @@
 //   npx tsx ../scripts/cert/gen_render_keypair.ts [kid]
 //   wrangler secret put RENDER_RECEIPT_SIGNING_JWK < /tmp/render_receipt_private.jwk
 //   wrangler secret put RENDER_RECEIPT_SIGNING_KID    # paste the kid printed below
-//   # then publish the public JWKS — preferred:
-//   #   CF dashboard → Worker → Settings → Variables → add
-//   #   RENDER_RECEIPT_PUBLIC_JWKS as plaintext, paste contents of
-//   #   /tmp/render_receipt_public.jwks. (Avoid putting JSON in
-//   #   wrangler.toml [vars] — escaping nightmare on merge.)
+//   # then publish the public JWKS in wrangler.toml [vars] as
+//   #   RENDER_RECEIPT_PUBLIC_JWKS (see the comments there: Wrangler
+//   #   >= 3.94 replaces dashboard-set vars on every deploy).
 //   # alternative one-shot at deploy time:
 //   #   wrangler deploy --var RENDER_RECEIPT_PUBLIC_JWKS:"$(cat /tmp/render_receipt_public.jwks)"
 //
@@ -63,7 +61,7 @@ async function main(): Promise<void> {
   console.log(`  cd worker`);
   console.log(`  npx wrangler secret put RENDER_RECEIPT_SIGNING_JWK < ${privPath}`);
   console.log(`  printf '%s' '${kid}' | npx wrangler secret put RENDER_RECEIPT_SIGNING_KID`);
-  console.log(`  # Deploy with the public JWKS inline (or set via CF dashboard):`);
+  console.log(`  # Put the public JWKS in wrangler.toml [vars], or deploy with it inline:`);
   console.log(`  npx wrangler deploy --var "RENDER_RECEIPT_PUBLIC_JWKS:$(cat ${pubPath})"`);
   console.log();
   console.log("AFTER the secret upload succeeds — wipe the private-key tempfile:");

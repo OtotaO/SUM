@@ -71,7 +71,7 @@ function axiomKey(subject, predicate, object_) {
  * primes).
  *
  * Matches Python's ``GodelStateAlgebra.encode_chunk_state`` on the
- * sha256_64_v1 scheme — verified by the cross-runtime harness.
+ * sha256_64_v1 scheme.
  * Idempotent under duplicates (``lcm(p, p) == p``).
  *
  * @param {Array<[string,string,string]>} triples

@@ -47,7 +47,7 @@ All JSON request bodies must be `Content-Type: application/json`. Successful JSO
 
 ### 2.4 Baseline security headers
 
-Every response — JSON, JWKS, or static asset — passes through `withBaselineHeaders()` in `worker/src/index.ts` and gets:
+Every response on the paths `wrangler.toml` routes to the Worker first (`/api/*` and `/.well-known/*`) passes through `withBaselineHeaders()` in `worker/src/index.ts` and gets:
 
 ```
 X-Content-Type-Options: nosniff
@@ -79,7 +79,7 @@ Plus an HTTP status code from the per-route documentation. There is no machine-r
 
 ### 2.6 Caching
 
-On the mutating endpoints (`/api/complete`, `/api/qid`, `/api/render`, `/api/transform`), the route handlers' own responses set `Cache-Control: no-store` so intermediaries do not cache them; the rate-limit and admission 429 and 503 responses and the Worker's catch-all 500 do not set it. The `/api/render` endpoint maintains its own KV cache keyed by `sha256(sliders + triples)`; that cache is **server-side and transparent to callers** (response is identical whether `cache_status` is `"hit"` or `"miss"`, only the latency and the `cache_status` field differ).
+On the mutating endpoints (`/api/complete`, `/api/qid`, `/api/render`, `/api/transform`), the route handlers' own responses set `Cache-Control: no-store` so intermediaries do not cache them; the rate-limit and admission 429 and 503 responses and the Worker's catch-all 500 do not set it. The `/api/render` endpoint maintains its own KV cache keyed by `sha256(sliders + triples)`; that cache is **server-side and transparent to callers** (response is identical whether `cache_status` is `"hit"` or `"miss"`, except the latency, `cache_status`, and `llm_calls_made`, which is `0` on a hit).
 
 The two `/.well-known/*` endpoints are read-mostly and set `Cache-Control: public, max-age=3600` (1 hour). Verifiers should respect this and re-fetch on cache miss; do not pin a specific JWKS forever, since key rotation will silently break verification when the hosted JWK rotates out.
 
@@ -101,7 +101,7 @@ Per-IP over-quota responses return **`429`** with `x-ratelimit-limit` / `-remain
 
 ## 3. `POST /api/render`
 
-The primary integration verb. Takes a list of `(subject, predicate, object)` triples and a 5-axis slider position, returns a slider-conditioned tome plus an optional signed receipt that proves the tome was rendered from those exact triples under those exact slider settings.
+The primary integration verb. Takes a list of `(subject, predicate, object)` triples and a 5-axis slider position, returns a slider-conditioned tome plus an optional signed receipt that binds the tome to the triples the density slider kept (`triples_used`) and the quantized slider position (`sliders_quantized`).
 
 ### 3.1 Request
 
@@ -187,7 +187,7 @@ Field semantics:
 | `triples_used` | The subset of input triples that survived the `density` slider. May be smaller than the input. |
 | `drift` | Per-axis fact-preservation drift measurements — shape `[{ "axis", "value", "threshold", "classification" }]`. **The hosted Worker always returns this empty (`[]`):** it does not re-extract triples from the rendered tome, so it computes no drift. The Python slider bench is the canonical source for per-axis fact-preservation/drift (see `docs/SLIDER_CONTRACT.md` for the formulas and thresholds). The field is present for schema stability and may be populated by non-Worker render paths. |
 | `cache_status` | `"hit"` or `"miss"`. |
-| `llm_calls_made` | `0` for the canonical-deterministic path, `1` for the LLM path. |
+| `llm_calls_made` | `0` for the canonical-deterministic path and for a cache hit, `1` for an LLM-path render. |
 | `wall_clock_ms` | Server-side wall clock for the render (excludes network latency). |
 | `quantized_sliders` | The sliders after binning (each non-density axis snaps to 5 bins). The signed receipt covers these, **not** the original request sliders. |
 | `render_id` | `sha256(cache_key + tome)[:16]`. Stable identifier for this exact (sliders, triples, tome) tuple. |
@@ -566,7 +566,7 @@ RENDER_RECEIPT_REVOKED_KIDS = '{"schema": "sum.revoked_kids.v1", "issued_at": ".
 | `RENDER_CACHE` | KV binding | `/api/render` re-runs every call; `cache_status` is always `"miss"` |
 | `CF_AI_GATEWAY_BASE` | plaintext var | LLM calls go direct to provider instead of through the gateway |
 
-Generating an Ed25519 JWK pair: `bun scripts/cert/gen_render_keypair.ts` writes the private JWK to `/tmp/render_receipt_private.jwk` and the public JWKS to `/tmp/render_receipt_public.jwks`. Then:
+Generating an Ed25519 JWK pair: from `worker/`, `npx tsx ../scripts/cert/gen_render_keypair.ts` writes the private JWK to `/tmp/render_receipt_private.jwk` and the public JWKS to `/tmp/render_receipt_public.jwks`. Then:
 
 ```bash
 wrangler secret put RENDER_RECEIPT_SIGNING_JWK < /tmp/render_receipt_private.jwk
