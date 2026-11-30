@@ -249,4 +249,5 @@ test('in scripts written without spaces each character counts as a word', () => 
   assert.equal(distill('東京は大きい。').total_words, 6);
   assert.equal(distill("Tom's東京タワー").total_words, 6, 'an apostrophe word stops at Han and kana');
   assert.equal(distill('नमस्ते दुनिया').total_words, 2, 'combining marks stay inside their word');
+  assert.equal(distill('か\u3099き').total_words, 2, 'a combining dakuten belongs to its kana');
 });

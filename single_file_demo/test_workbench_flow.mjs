@@ -1692,6 +1692,9 @@ test('a long original reads at depths a page of passages at a time, with a runni
     // The second depth is a fixed size, not a tenth of a 400,000-character text.
     p.$('distill-depth').value = '1'; p.$('distill-depth').dispatchEvent(new p.window.Event('input'));
     assert.match(p.$('distill-depth-name').textContent, /^about 250 words/);
+    // On this text the coverage rule ranks few passages, so the depth says the rest follow source order.
+    assert.equal(p.$('distill-order-note').hidden, false);
+    assert.match(p.$('distill-order-note').textContent, /^The method ranks \d+ passages by the repeated words they add; the other \d+ kept at this depth follow in source order\.$/);
     const kept = Number(/^Kept: ([\d,]+) of/.exec(p.$('distill-total').textContent)[1].replace(/,/g, ''));
     assert.ok(kept > 0 && kept <= 250, `kept ${kept} words`);
     // The whole-text view draws the first page of passages, then a button for the next.
@@ -1756,6 +1759,11 @@ test('a text, Markdown or HTML file opens into the original box and reads at dep
     open({ name: 'notes.md', type: 'text/markdown', text: async () => '# Other' });
     await until(() => p.$('distill-status').textContent.startsWith('Clear the original box'));
     assert.match(p.$('prose').value, /^# Lease/);
+    // An empty heading or list item stays on its own line; the paragraph after it is not drawn in.
+    p.input('prose', '');
+    open({ name: 'empty.html', type: 'text/html', text: async () => '<h2><a href="#a"></a></h2><p>Section body.</p><ul><li></li></ul><p>After.</p>' });
+    await until(() => p.$('prose').value.includes('After.'));
+    assert.equal(p.$('prose').value, '##\n\nSection body.\n\n-\n\nAfter.');
     // A loose list, as Markdown renders it (<li><p>), keeps each item on one '- ' line.
     p.input('prose', '');
     open({ name: 'list.html', type: 'text/html', text: async () => '<ul>\n<li>\n<p>Rent is due.</p>\n</li>\n<li>\n<p>The deposit is refundable.</p>\n</li>\n</ul>' });

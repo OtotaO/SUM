@@ -297,8 +297,8 @@ exampleFromAddress();
 // Extractive depths of the original: computed here, nothing leaves the page.
 let distilled = null, distilledSource = null;
 // The reader's own keep and leave-out choices, each tied to the depth it was made at, keyed
-// "depth:passage". They sit beside the rule's choice and never change it: the counts stay the
-// rule's and the copy lists the reader's changes apart. `picked` is the passage last picked in
+// "depth:passage". They sit beside the rule's choice and never change it: the stats line keeps the
+// rule's counts, the running total counts the reader's changes in, and the copy lists them apart. `picked` is the passage last picked in
 // the whole-text view.
 let readerChoice = new Map(), picked = -1, lastPicked = -1, depthIndex = 0, fingerprint = null, announced = '';
 // A long text is drawn a page of passages at a time, so the page stays responsive at any length.
@@ -652,27 +652,34 @@ function htmlToText(html) {
   doc.querySelectorAll('script, style, template, noscript, head, [hidden], [aria-hidden="true"]').forEach(el => el.remove());
   const BLOCK = /^(P|DIV|SECTION|ARTICLE|HEADER|FOOTER|MAIN|ASIDE|NAV|BLOCKQUOTE|PRE|TABLE|TR|UL|OL|DL|DT|DD|FIGURE|FIGCAPTION|HR|H[1-6]|LI)$/;
   const parts = [];
-  const walk = (node, pre) => {
+  // After a heading or list marker, `lead.open` holds until the item's first text: until then a
+  // block inside the item (<li><p>, as Markdown renders a loose list) adds no line break, and
+  // leading whitespace is dropped, so the text stays on the marker's line. An item with no text
+  // ends on its own line, and the block after it is not drawn in.
+  const walk = (node, pre, lead) => {
     for (const child of node.childNodes) {
-      if (child.nodeType === 3) { parts.push(pre ? child.nodeValue : child.nodeValue.replace(/\s+/g, ' ')); continue; }
+      if (child.nodeType === 3) {
+        let text = pre ? child.nodeValue : child.nodeValue.replace(/\s+/g, ' ');
+        if (lead?.open) { text = text.replace(/^\s+/, ''); if (text) lead.open = false; }
+        if (text) parts.push(text);
+        continue;
+      }
       if (child.nodeType !== 1) continue;
       const tag = child.tagName;
-      if (tag === 'BR') { parts.push('\n'); continue; }
+      if (tag === 'BR') { if (!lead?.open) parts.push('\n'); continue; }
       const block = BLOCK.test(tag);
-      if (block) parts.push('\n\n');
-      if (/^H[1-6]$/.test(tag)) parts.push('#'.repeat(Number(tag[1])) + ' ');
-      else if (tag === 'LI') parts.push('- ');
-      walk(child, pre || tag === 'PRE');
-      if (block) parts.push('\n\n');
+      const marker = /^H[1-6]$/.test(tag) ? '#'.repeat(Number(tag[1])) + ' ' : tag === 'LI' ? '- ' : '';
+      if (block && !lead?.open) parts.push('\n\n');
+      let inner = lead;
+      if (marker) { parts.push(marker); inner = { open: true }; }
+      walk(child, pre || tag === 'PRE', inner);
+      if (block) { parts.push('\n\n'); if (lead) lead.open = false; }
       else if (tag === 'TD' || tag === 'TH') parts.push(' ');
     }
   };
-  walk(doc.body || doc.documentElement, false);
-  // A heading or list marker whose content starts with a block (<li><p>, as Markdown renders a loose
-  // list) joins that content on its own line; collapsing whitespace leaves one space at the start of
-  // a line, which is removed, and a marker keeps a single space after it.
-  return parts.join('').replace(/(^|\n)(#{1,6} |- )\s*\n+/g, '$1$2').split('\n')
-    .map(line => line.trimEnd().replace(/^ (?=\S)/, '').replace(/^(#{1,6}|-) {2,}/, '$1 '))
+  walk(doc.body || doc.documentElement, false, null);
+  // Collapsing whitespace leaves one space at the start of a line, which is removed.
+  return parts.join('').split('\n').map(line => line.trimEnd().replace(/^ (?=\S)/, ''))
     .join('\n').replace(/\n{3,}/g, '\n\n').trim();
 }
 async function openFile(file) {
@@ -682,7 +689,9 @@ async function openFile(file) {
     return;
   }
   if ($('prose').value.trim()) { distillStatus('Clear the original box to open a file. Your text was kept.'); return; }
-  const raw = await file.text();
+  let raw;
+  try { raw = await file.text(); }
+  catch (e) { distillStatus(`${file.name} could not be read: ${e.message || e}`); return; }
   // Text typed, or another file opened, while this one was read is not replaced either.
   if ($('prose').value.trim()) { distillStatus('Clear the original box to open a file. Your text was kept.'); return; }
   if (raw.includes('\u0000')) { distillStatus(`${file.name} was not opened: it looks like a binary file, not text.`); return; }
