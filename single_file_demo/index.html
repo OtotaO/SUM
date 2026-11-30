@@ -116,7 +116,9 @@
   .whole .distill-passage.dropped { opacity: 0.55; text-decoration: line-through; }
   .whole .distill-passage:hover, .whole .distill-passage:focus-visible { background: #4a90e233; }
   .whole .distill-passage.picked { outline: 2px solid #4a90e2; outline-offset: 1px; }
-  #distill-whole-row[hidden], #distill-copy-row[hidden], #distill-out-box[hidden] { display: none; }
+  #distill-whole-row[hidden], #distill-copy-row[hidden], #distill-out-box[hidden], #distill-total[hidden], #distill-order-note[hidden], #prose-file-btn[hidden] { display: none; }
+  .distill-total { position: sticky; top: 0; z-index: 1; margin: 8px 0; padding: 6px 8px; background: Canvas; color: CanvasText; border: 1px solid #8886; border-radius: 6px; font: 12px/1.5 ui-monospace, monospace; }
+  .distill-more { display: block; margin: 8px 0; }
   .distill-whole-label { display: block; font-size: 13px; margin: 8px 0; }
   .distill-pick { display: block; width: fit-content; max-width: 100%; box-sizing: border-box; font: 13px/1.5 ui-sans-serif, system-ui, sans-serif; white-space: normal; margin: 4px 0; padding: 4px 8px; border: 1px solid #8886; border-radius: 4px; }
   .distill-pick .link-btn { margin-left: 6px; }
@@ -142,7 +144,7 @@
 
 <main>
 <h1>Read any text at any depth. Keep the source.</h1>
-<p class="sub">Paste a text and read it from one passage up to the whole, each passage copied from where it sits. Below, compare a rewrite with its original, record your decisions and export the review. Both run in this browser.</p>
+<p class="sub">Paste a text or open a file (plain text, Markdown or HTML, any length) and read it from one passage up to the whole, each passage copied from where it sits. Below, compare a rewrite with its original, record your decisions and export the review. Both run in this browser.</p>
 <p class="sub"><a href="#packet-verifier-panel" id="open-received-packet">Received a review packet? Open it here.</a></p>
 <div class="review-inputs review-one">
   <div><label for="prose">Original source</label>
@@ -154,6 +156,8 @@
 </div>
 <div class="review-actions">
   <button id="distill-btn" class="primary">Read the original at depths</button>
+  <button type="button" id="prose-file-btn" class="ghost" hidden>Open a file</button>
+  <input type="file" id="prose-file" accept=".txt,.text,.md,.markdown,.html,.htm,.csv,.log,text/*" hidden>
 </div>
 <p id="distill-status" role="status" aria-live="polite"></p>
 <section id="distill-panel" class="card" hidden aria-labelledby="distill-heading">
@@ -165,6 +169,8 @@
     <span class="v" id="distill-depth-name"></span>
   </div>
   <p id="distill-stats" style="font: 12px ui-monospace, monospace; opacity: 0.8;"></p>
+  <p id="distill-total" class="distill-total" hidden></p>
+  <p id="distill-order-note" class="review-scope" hidden></p>
   <div id="distill-tags" class="distill-tags"></div>
   <div id="distill-whole-row" hidden><label class="distill-whole-label"><input type="checkbox" id="distill-whole"> Show the whole text, with the kept passages marked</label></div>
   <div id="distill-view" class="distill-view"></div>
@@ -1510,7 +1516,7 @@ function invalidateSource() {
 $('prose').addEventListener('input', invalidateSource);
 const ATTEST_LABEL = $('attest').innerHTML;  // preserve label + kbd hint
 
-// Longest text the page accepts in either box, in UTF-16 code units (what
+// Longest text the page compares or extracts from, in UTF-16 code units (what
 // String.length counts). Same value as MAX_REVIEW_CHARS in review_packet.js,
 // which this classic script cannot import. The boxes carry no maxlength: a
 // maxlength cuts a long paste off silently and the rest of the page then works
@@ -1525,7 +1531,7 @@ function overLimitMessage(n) {
 function updateCharCount() {
   const n = $('prose').value.length;
   $('char-count').textContent = n > MAX_TEXT_CHARS
-    ? `${n.toLocaleString('en-US')} chars · over the ${MAX_TEXT_CHARS.toLocaleString('en-US')} limit`
+    ? `${n.toLocaleString('en-US')} chars · over the ${MAX_TEXT_CHARS.toLocaleString('en-US')} limit for comparing and extraction; the depth reader reads any length`
     : n ? `${n.toLocaleString()} chars` : '0 chars';
 }
 $('prose').addEventListener('input', updateCharCount);

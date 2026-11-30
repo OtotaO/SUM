@@ -297,14 +297,18 @@ exampleFromAddress();
 // Extractive depths of the original: computed here, nothing leaves the page.
 let distilled = null, distilledSource = null;
 // The reader's own keep and leave-out choices, each tied to the depth it was made at, keyed
-// "depth:passage". They sit beside the rule's choice and never change it: the counts stay the
-// rule's and the copy lists the reader's changes apart. `picked` is the passage last picked in
+// "depth:passage". They sit beside the rule's choice and never change it: the stats line keeps the
+// rule's counts, the running total counts the reader's changes in, and the copy lists them apart. `picked` is the passage last picked in
 // the whole-text view.
 let readerChoice = new Map(), picked = -1, lastPicked = -1, depthIndex = 0, fingerprint = null, announced = '';
+// A long text is drawn a page of passages at a time, so the page stays responsive at any length.
+const RENDER_STEP = 1000;
+let viewShown = RENDER_STEP, leftShown = RENDER_STEP, viewPassages = new Map(), viewKey = '';
 // Counts view rebuilds, so a copy still waiting on the clipboard does not report into a later view.
 let viewBuilds = 0;
 function hideDistill() {
   distilled = null; distilledSource = null; readerChoice = new Map(); picked = -1; fingerprint = null; announced = ''; viewBuilds++;
+  viewShown = RENDER_STEP; leftShown = RENDER_STEP; viewPassages = new Map(); viewKey = '';
   $('distill-panel').hidden = true;
   if ($('distill-status')) distillStatus('');
   if ($('distill-copy-status')) $('distill-copy-status').textContent = '';
@@ -412,7 +416,13 @@ function copyText(hash) {
     `Changed by the reader: ${changes || 'none'}`, 'Positions count UTF-16 code units in the text as entered.');
   return lines.join('\n');
 }
-function refreshCopy() { if ($('distill-out') && distilled) $('distill-out').textContent = copyText(fingerprint); }
+// The copy preview is built only while its box is open: at full depth on a long text it is the whole text.
+// An unchanged preview is left alone, so a selection made in it (the no-clipboard fallback) survives.
+function refreshCopy() {
+  if (!$('distill-out') || !distilled || !$('distill-out-box')?.open) return;
+  const text = copyText(fingerprint);
+  if ($('distill-out').textContent !== text) $('distill-out').textContent = text;
+}
 
 function gap() {
   const mark = document.createElement('span');
@@ -422,8 +432,84 @@ function gap() {
   return mark;
 }
 
+// A button that draws the next page of passages in place.
+function moreButton(shown, total, what) {
+  const b = document.createElement('button');
+  b.type = 'button'; b.className = 'link-btn distill-more';
+  b.textContent = `Showing ${shown.toLocaleString('en')} of ${total.toLocaleString('en')} ${what}. Show the next ${Math.min(RENDER_STEP, total - shown).toLocaleString('en')}.`;
+  // Focus moves to the first passage of the new page, since the button itself is redrawn away.
+  b.addEventListener('click', () => {
+    const before = viewShown;
+    viewShown += RENDER_STEP;
+    showDepth(depthIndex, null, true);
+    $('distill-view').querySelectorAll('.distill-passage')[before]?.focus();
+  });
+  return b;
+}
+
+// The left-out list is drawn only while it is open, a page at a time.
+function fillLeftOut(d = distilled && distilled.depths[depthIndex], state = distilled && depthView().state) {
+  const list = $('distill-left-list');
+  if (!list || !d) return;
+  if (!$('distill-left')?.open) { list.replaceChildren(); return; }
+  const left = d.left_out, shown = left.slice(0, leftShown);
+  const rows = shown.map(p => { const row = document.createElement('p'); row.append(passageButton(p, state.get(p.index))); return row; });
+  if (shown.length < left.length) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'link-btn distill-more';
+    b.textContent = `Showing ${shown.length.toLocaleString('en')} of ${left.length.toLocaleString('en')} left-out passages. Show the next ${Math.min(RENDER_STEP, left.length - shown.length).toLocaleString('en')}.`;
+    b.addEventListener('click', () => {
+      const before = leftShown;
+      leftShown += RENDER_STEP;
+      fillLeftOut();
+      list.querySelectorAll('.distill-passage')[before]?.focus();
+    });
+    rows.push(b);
+  }
+  list.replaceChildren(...rows);
+}
+
+// A share above zero that rounds to 0% reads as nothing kept, so it shows as <1%.
+const pct = (part, whole) => { if (!whole) return '100'; const v = 100 * part / whole; return v > 0 && v < 1 ? '<1' : String(Math.round(v)); };
+
+// The running total: what the reader keeps now (the rule's choice changed by the reader's),
+// against the whole original, and how far through the original the passage on screen sits.
+let keptNow = [];
+function updateTotal(kept = keptNow) {
+  keptNow = kept;
+  const bar = $('distill-total');
+  if (!bar || !distilled) return;
+  const words = kept.reduce((a, p) => a + p.words, 0), chars = kept.reduce((a, p) => a + p.end - p.start, 0);
+  bar.textContent = `Kept: ${words.toLocaleString('en')} of ${distilled.total_words.toLocaleString('en')} words (${pct(words, distilled.total_words)}%) · `
+    + `${kept.length.toLocaleString('en')} of ${distilled.passage_count.toLocaleString('en')} passages · `
+    + `${chars.toLocaleString('en')} of ${distilled.total_chars.toLocaleString('en')} characters · reading at ${readingAt()}% of the original`;
+}
+// The first passage below the running total is the one being read; its start, as a share of
+// the original, is the reading position. Without layout (no sizes) the first passage drawn counts.
+function readingAt() {
+  const bar = $('distill-total'), buttons = [...$('distill-view').querySelectorAll('.distill-passage[data-i]')];
+  if (!buttons.length || !distilledSource.length) return 0;
+  const edge = bar ? bar.getBoundingClientRect().bottom : 0;
+  const sized = buttons.some(b => b.getBoundingClientRect().height > 0);
+  const at = sized ? (buttons.find(b => b.getBoundingClientRect().bottom > edge) || buttons[buttons.length - 1]) : buttons[0];
+  const p = viewPassages.get(Number(at.dataset.i));
+  return p ? Math.round(100 * p.start / distilledSource.length) : 0;
+}
+let totalFrame = 0;
+window.addEventListener('scroll', () => {
+  if (!distilled || totalFrame) return;
+  const run = () => { totalFrame = 0; if (distilled) updateTotal(); };
+  totalFrame = window.requestAnimationFrame ? window.requestAnimationFrame(run) : (run(), 0);
+}, { passive: true });
+
 // focusAfter 'act' puts focus on the picked passage's main action after the view is rebuilt.
-function showDepth(i, focusAfter = null) {
+function showDepth(i, focusAfter = null, more = false) {
+  // Another depth or view starts again from the first page of passages. Redrawing the same depth
+  // and view (a pick, a keep or leave-out, "Show more") keeps the pages already shown.
+  const whole = Boolean($('distill-whole')?.checked);
+  const key = `${i}:${whole}`;
+  if (!more && key !== viewKey) { viewShown = RENDER_STEP; leftShown = RENDER_STEP; }
+  viewKey = key;
   // A change is announced once; when the reader moves on (another depth, view or selection) it is retired.
   if (announced && distillLine().textContent === announced) distillStatus('');
   announced = '';
@@ -434,13 +520,21 @@ function showDepth(i, focusAfter = null) {
   const n = distilled.passage_count;
   const { d, all, state, kept } = depthView();
   $('distill-depth-name').textContent = `${d.label} (${i + 1} of ${distilled.depths.length})`;
-  const share = distilled.total_chars ? Math.round(100 * d.chars / distilled.total_chars) : 100;
+  const share = pct(d.chars, distilled.total_chars);
   const mine = [...state.values()].filter(s => s === 'mine').length, dropped = [...state.values()].filter(s => s === 'dropped').length;
-  $('distill-stats').textContent = `${d.count} of ${n} passages; ${d.chars.toLocaleString('en')} of ${distilled.total_chars.toLocaleString('en')} characters (${share}%).`
+  $('distill-stats').textContent = `${d.count.toLocaleString('en')} of ${n.toLocaleString('en')} passages; ${d.chars.toLocaleString('en')} of ${distilled.total_chars.toLocaleString('en')} characters (${share}%).`
     + (mine || dropped ? ` Your changes at this depth: ${mine} kept, ${dropped} left out.` : '');
+  // Past the passages the coverage rule chose, a depth is filled in source order; say so where it happens.
+  const note = $('distill-order-note');
+  if (note) {
+    const r = distilled.ranked_count;
+    note.textContent = d.count > r && d.count < n
+      ? `The method ranks ${r.toLocaleString('en')} passages by the repeated words they add; the other ${(d.count - r).toLocaleString('en')} kept at this depth follow in source order.`
+      : '';
+    note.hidden = !note.textContent;
+  }
   const view = $('distill-view');
   view.replaceChildren();
-  const whole = Boolean($('distill-whole')?.checked);
   view.classList.toggle('whole', whole);
   if (whole) {
     // The whole original, in order, with the text between passages as it stands. The picked
@@ -457,26 +551,36 @@ function showDepth(i, focusAfter = null) {
       if (cut < text.length) view.append(text.slice(cut));
       box = null;
     };
-    for (const p of all) {
+    // A picked passage is always drawn, with its actions: the pages extend to reach it.
+    if (picked >= viewShown) viewShown = Math.ceil((picked + 1) / RENDER_STEP) * RENDER_STEP;
+    const shown = all.slice(0, viewShown);
+    for (const p of shown) {
       between(distilledSource.slice(pos, p.start));
       view.append(passageButton(p, state.get(p.index), true));
       if (p.index === picked) box = pickActions(p, state.get(p.index));
       pos = p.end;
     }
-    between(distilledSource.slice(pos));
+    if (shown.length < all.length) {
+      between(distilledSource.slice(pos, all[shown.length].start));
+      view.append(moreButton(shown.length, all.length, 'passages of the original'));
+    } else between(distilledSource.slice(pos));
+    viewPassages = new Map(shown.map(p => [p.index, p]));
   } else {
     // The kept-only view is the rule's choice, as before; the reader's changes show in the whole view and the copy.
-    d.passages.forEach((p, j) => {
-      const prev = j ? d.passages[j - 1].index : -1;
+    const keptRule = d.passages, shown = keptRule.slice(0, viewShown);
+    shown.forEach((p, j) => {
+      const prev = j ? shown[j - 1].index : -1;
       if (p.index !== prev + 1) view.append(gap());
       else if (j) view.append(' ');
       view.append(passageButton(p, state.get(p.index)));
     });
-    if (d.passages.length && d.passages[d.passages.length - 1].index !== n - 1) view.append(gap());
+    if (shown.length < keptRule.length) view.append(' ', moreButton(shown.length, keptRule.length, 'kept passages'));
+    else if (shown.length && shown[shown.length - 1].index !== n - 1) view.append(gap());
+    viewPassages = new Map(shown.map(p => [p.index, p]));
   }
   $('distill-left-summary').textContent = d.left_out.length ? `${d.left_out.length} passages left out at this depth` : 'Nothing left out at this depth';
-  const list = $('distill-left-list');
-  list.replaceChildren(...d.left_out.map(p => { const row = document.createElement('p'); row.append(passageButton(p, state.get(p.index))); return row; }));
+  fillLeftOut(d, state);
+  updateTotal(kept);
   if (focusAfter === 'act') view.querySelector('.distill-pick [data-act="main"]')?.focus();
   else if (focusAfter === 'passage' && whole) view.querySelector(`.distill-passage[data-i="${lastPicked}"]`)?.focus();
   refreshCopy();
@@ -492,6 +596,7 @@ function distillOriginal() {
     if (!source.trim()) throw new Error('Add an original source first.');
     distilled = distill(source);
     distilledSource = source;
+    viewKey = '';
     readerChoice = new Map(); picked = -1; fingerprint = null; announced = '';
     if ($('distill-copy-status')) $('distill-copy-status').textContent = '';
     hashText(source).then(h => { if (distilledSource === source) { fingerprint = h; refreshCopy(); } });
@@ -526,7 +631,7 @@ $('distill-btn').addEventListener('click', distillOriginal);
 $('distill-depth').addEventListener('input', () => { if (distilled) showDepth(Number($('distill-depth').value)); });
 // Elements added with the whole-text view. A cached page from before them has none and keeps the
 // depth reader it had; they start hidden, so a new page with a cached older script shows none of them.
-for (const id of ['distill-whole-row', 'distill-copy-row', 'distill-out-box']) if ($(id)) $(id).hidden = false;
+for (const id of ['distill-whole-row', 'distill-copy-row', 'distill-out-box', 'distill-total', 'prose-file-btn']) if ($(id)) $(id).hidden = false;
 $('distill-whole')?.addEventListener('change', () => {
   if (!distilled) return;
   // The ready line says what selecting does, which differs between the two views.
@@ -534,11 +639,91 @@ $('distill-whole')?.addEventListener('change', () => {
   showDepth(depthIndex);
   if (wasReady) distillStatus(readyLine());
 });
+$('distill-left')?.addEventListener('toggle', () => { if (distilled) fillLeftOut(); });
+$('distill-out-box')?.addEventListener('toggle', () => refreshCopy());
+
+// A file opened or dropped here is read in this browser; nothing is uploaded. Plain text and
+// Markdown are used as they are; HTML is reduced to its text, with headings, list items
+// and paragraphs kept on lines of their own.
+const TEXT_FILE = /\.(txt|text|md|markdown|html?|csv|log)$/i;
+const isHtml = file => /\.html?$/i.test(file.name) || file.type === 'text/html';
+function htmlToText(html) {
+  const doc = new window.DOMParser().parseFromString(html, 'text/html');
+  doc.querySelectorAll('script, style, template, noscript, head, [hidden], [aria-hidden="true"]').forEach(el => el.remove());
+  const BLOCK = /^(P|DIV|SECTION|ARTICLE|HEADER|FOOTER|MAIN|ASIDE|NAV|BLOCKQUOTE|PRE|TABLE|TR|UL|OL|DL|DT|DD|FIGURE|FIGCAPTION|HR|H[1-6]|LI)$/;
+  const parts = [];
+  // After a heading or list marker, `lead.open` holds until the item's first text: until then a
+  // block inside the item (<li><p>, as Markdown renders a loose list, or an empty block before
+  // it) adds no line break, and leading whitespace outside PRE is dropped, so the text stays on
+  // the marker's line. An item with no text ends on its own line, and the block after it is not
+  // drawn in.
+  const walk = (node, pre, lead) => {
+    for (const child of node.childNodes) {
+      if (child.nodeType === 3) {
+        let text = pre ? child.nodeValue : child.nodeValue.replace(/\s+/g, ' ');
+        if (lead?.open) { if (!pre) text = text.replace(/^\s+/, ''); if (text.trim()) lead.open = false; }
+        if (text) parts.push(text);
+        continue;
+      }
+      if (child.nodeType !== 1) continue;
+      const tag = child.tagName;
+      if (tag === 'BR') { if (!lead?.open) parts.push('\n'); continue; }
+      const block = BLOCK.test(tag);
+      const marker = /^H[1-6]$/.test(tag) ? '#'.repeat(Number(tag[1])) + ' ' : tag === 'LI' ? '- ' : '';
+      if (block && !lead?.open) parts.push('\n\n');
+      let inner = lead;
+      if (marker) { parts.push(marker); inner = { open: true }; }
+      walk(child, pre || tag === 'PRE', inner);
+      // A block that held no text (an image, an empty paragraph, a rule) leaves the marker open.
+      if (block) { if (!lead?.open) parts.push('\n\n'); }
+      else if ((tag === 'TD' || tag === 'TH') && !lead?.open) parts.push(' ');
+    }
+  };
+  walk(doc.body || doc.documentElement, false, null);
+  // Collapsing whitespace leaves one space at the start of a line, which is removed.
+  return parts.join('').split('\n').map(line => line.trimEnd().replace(/^ (?=\S)/, ''))
+    .join('\n').replace(/\n{3,}/g, '\n\n').trim();
+}
+async function openFile(file) {
+  if (!file) return;
+  if (!TEXT_FILE.test(file.name) && !/^text\//.test(file.type || '')) {
+    distillStatus(`${file.name} was not opened: only plain text, Markdown and HTML files can be read here.`);
+    return;
+  }
+  if ($('prose').value.trim()) { distillStatus('Clear the original box to open a file. Your text was kept.'); return; }
+  let raw;
+  try { raw = await file.text(); }
+  catch (e) { distillStatus(`${file.name} could not be read: ${e.message || e}`); return; }
+  // Text typed, or another file opened, while this one was read is not replaced either.
+  if ($('prose').value.trim()) { distillStatus('Clear the original box to open a file. Your text was kept.'); return; }
+  if (raw.includes('\u0000')) { distillStatus(`${file.name} was not opened: it looks like a binary file, not text.`); return; }
+  const text = isHtml(file) ? htmlToText(raw) : raw;
+  $('prose').value = text;
+  $('prose').dispatchEvent(new window.Event('input', { bubbles: true }));
+  distillOriginal();
+  if (distilled) distillStatus(`Opened ${file.name}: ${$('prose').value.length.toLocaleString('en')} characters${isHtml(file) ? ' of text from the HTML' : ''}, read in this browser. ${readyLine()}`);
+}
+$('prose-file')?.addEventListener('change', () => { const f = $('prose-file').files?.[0]; openFile(f).finally(() => { $('prose-file').value = ''; }); });
+$('prose-file-btn')?.addEventListener('click', () => $('prose-file').click());
+// A file dropped outside a file field would make the browser leave the page and lose the work.
+// Only drags that carry files are stopped; dragged text still drops into a text box as before.
+const fileFieldTarget = e => e.target instanceof window.HTMLInputElement && e.target.type === 'file';
+const carriesFiles = e => [...(e.dataTransfer?.types || [])].includes('Files');
+window.addEventListener('dragover', e => { if (carriesFiles(e) && !fileFieldTarget(e)) e.preventDefault(); });
+window.addEventListener('drop', e => { if (carriesFiles(e) && !fileFieldTarget(e)) e.preventDefault(); });
+$('prose').addEventListener('drop', e => {
+  const file = e.dataTransfer?.files?.[0];
+  if (!file) return;
+  e.preventDefault();
+  openFile(file);
+});
+
 $('distill-copy')?.addEventListener('click', async () => {
   if (!distilled) return;
   const source = distilledSource;
   const hash = fingerprint || await hashText(source);
   if (distilledSource !== source) return;
+  fingerprint = hash;
   const text = copyText(hash);
   const said = $('distill-copy-status');
   const built = viewBuilds;
