@@ -22,7 +22,7 @@ const ABBREV = /(?:(?:^|[\s(.])[A-Z]|(?:^|[\s(])(?:Mr|Mrs|Ms|Dr|Prof|St|No|Nos|S
 const LOWER_DOTTED = /(?:^|[\s(])[a-z](?:\.[a-z]){1,2}\.$/;
 const NEXT_LOWER = /^\s+\p{Ll}/u;
 // A passage longer than this is cut at its last whitespace before the limit (or at
-// the limit when it has none), so text without sentence punctuation still yields
+// the limit, never inside a surrogate pair, when it has none), so text without sentence punctuation still yields
 // passages a depth can choose between. Any length of text is accepted.
 export const MAX_PASSAGE_CHARS = 1200;
 
@@ -31,6 +31,8 @@ function splitLong(text, s, e, out) {
     let cut = s + MAX_PASSAGE_CHARS;
     const ws = text.slice(s, cut).search(/\s\S*$/u);
     if (ws > 0) cut = s + ws;
+    // Without whitespace the cut falls at the limit; it never separates a surrogate pair.
+    else if (/[\uD800-\uDBFF]/.test(text[cut - 1])) cut--;
     out.push([s, cut]);
     s = cut;
   }
@@ -177,7 +179,10 @@ function depthCounts(lengths, words) {
   return kept;
 }
 
-const WORD = /[\p{L}\p{N}]+(?:['’]\p{L}+)?/gu;
+// A word is a run of letters or digits; in scripts written without spaces (Han, Hiragana,
+// Katakana) each character counts as one word, so the word budgets do not swell there.
+const NO_SPACE = '\\p{Script=Han}\\p{Script=Hiragana}\\p{Script=Katakana}';
+const WORD = new RegExp(`[${NO_SPACE}]|(?:(?![${NO_SPACE}])[\\p{L}\\p{N}])+(?:['’]\\p{L}+)?`, 'gu');
 function countWords(text, start, end) {
   let n = 0;
   for (const _ of text.slice(start, end).matchAll(WORD)) n++;

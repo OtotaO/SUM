@@ -1747,10 +1747,10 @@ test('a text, Markdown or HTML file opens into the original box and reads at dep
       Object.defineProperty(p.$('prose-file'), 'files', { value: [file], configurable: true });
       p.$('prose-file').dispatchEvent(new p.window.Event('change'));
     };
-    open({ name: 'lease.html', type: 'text/html', text: async () => '<html><head><title>Ignored</title><style>p{}</style></head><body><h1>Lease</h1><p>Alice may   cancel with notice.</p><script>steal()</script><ul><li>Rent is due monthly.</li><li>The deposit is refundable.</li></ul></body></html>' });
+    open({ name: 'lease.html', type: 'text/html', text: async () => '<html><head><title>Ignored</title><style>p{}</style></head><body><h1>Lease</h1><p>Alice may   cancel with notice.</p><p hidden>Hidden note.</p><div aria-hidden="true">Icon</div><script>steal()</script><ul><li>Rent is due monthly.</li><li>The deposit is refundable.</li></ul></body></html>' });
     await until(() => !p.$('distill-panel').hidden);
     assert.equal(p.$('prose').value, '# Lease\n\nAlice may cancel with notice.\n\n- Rent is due monthly.\n\n- The deposit is refundable.');
-    assert.match(p.$('distill-status').textContent, /^Opened lease\.html: \d+ characters of visible text, read in this browser\. Depths ready\./);
+    assert.match(p.$('distill-status').textContent, /^Opened lease\.html: \d+ characters of text from the HTML, read in this browser\. Depths ready\./);
     assert.equal(p.$('char-count').textContent, `${p.$('prose').value.length} chars`, 'the box counts what was opened');
     // A box that already holds text is not replaced.
     open({ name: 'notes.md', type: 'text/markdown', text: async () => '# Other' });
@@ -1772,5 +1772,39 @@ test('a text, Markdown or HTML file opens into the original box and reads at dep
     assert.match(p.$('prose').value, /^# Notes/);
     assert.equal(p.requests.length, 0, 'opening a file sends nothing');
     assert.deepEqual(p.errors, []);
+  } finally { p.close(); }
+});
+
+test('in a long text a passage past the first page can be picked and changed, and focus follows the new page', async () => {
+  const p = await page();
+  try {
+    p.input('prose', longOriginal(400000));
+    p.$('distill-btn').click();
+    p.$('distill-depth').value = '1'; p.$('distill-depth').dispatchEvent(new p.window.Event('input'));
+    p.$('distill-whole').checked = true; p.$('distill-whole').dispatchEvent(new p.window.Event('change'));
+    p.$('distill-view').querySelector('.distill-more').click();
+    const drawn = () => [...p.$('distill-view').querySelectorAll('.distill-passage')];
+    assert.equal(drawn().length, 2000);
+    assert.equal(p.window.document.activeElement, drawn()[1000], 'focus moves to the first passage of the new page');
+    const target = drawn()[1500], index = target.dataset.i;
+    target.click();
+    assert.equal(drawn().length, 2000, 'picking does not fold the pages back');
+    const main = p.$('distill-view').querySelector('.distill-pick [data-act="main"]');
+    assert.ok(main, 'the picked passage shows its actions');
+    assert.equal(p.window.document.activeElement, main);
+    main.click();
+    assert.equal(drawn().length, 2000);
+    assert.match(p.$('distill-status').textContent, new RegExp(`^Passage ${Number(index) + 1}: `));
+    assert.deepEqual(p.errors, []);
+  } finally { p.close(); }
+});
+
+test('dragged text still drops into a text box; only drags that carry files are stopped', async () => {
+  const p = await page();
+  try {
+    const drop = (el, types) => { const e = new p.window.Event('drop', { bubbles: true, cancelable: true }); Object.defineProperty(e, 'dataTransfer', { value: { types, files: [] } }); el.dispatchEvent(e); return e.defaultPrevented; };
+    assert.equal(drop(p.$('rewrite'), ['text/plain']), false, 'a text drag is left to the browser');
+    assert.equal(drop(p.$('prose'), ['text/plain']), false);
+    assert.equal(drop(p.$('rewrite'), ['Files']), true, 'a file dropped outside the original box does not navigate away');
   } finally { p.close(); }
 });

@@ -303,12 +303,12 @@ let distilled = null, distilledSource = null;
 let readerChoice = new Map(), picked = -1, lastPicked = -1, depthIndex = 0, fingerprint = null, announced = '';
 // A long text is drawn a page of passages at a time, so the page stays responsive at any length.
 const RENDER_STEP = 1000;
-let viewShown = RENDER_STEP, leftShown = RENDER_STEP, viewPassages = new Map();
+let viewShown = RENDER_STEP, leftShown = RENDER_STEP, viewPassages = new Map(), viewKey = '';
 // Counts view rebuilds, so a copy still waiting on the clipboard does not report into a later view.
 let viewBuilds = 0;
 function hideDistill() {
   distilled = null; distilledSource = null; readerChoice = new Map(); picked = -1; fingerprint = null; announced = ''; viewBuilds++;
-  viewShown = RENDER_STEP; leftShown = RENDER_STEP; viewPassages = new Map();
+  viewShown = RENDER_STEP; leftShown = RENDER_STEP; viewPassages = new Map(); viewKey = '';
   $('distill-panel').hidden = true;
   if ($('distill-status')) distillStatus('');
   if ($('distill-copy-status')) $('distill-copy-status').textContent = '';
@@ -437,7 +437,13 @@ function moreButton(shown, total, what) {
   const b = document.createElement('button');
   b.type = 'button'; b.className = 'link-btn distill-more';
   b.textContent = `Showing ${shown.toLocaleString('en')} of ${total.toLocaleString('en')} ${what}. Show the next ${Math.min(RENDER_STEP, total - shown).toLocaleString('en')}.`;
-  b.addEventListener('click', () => { viewShown += RENDER_STEP; showDepth(depthIndex, null, true); });
+  // Focus moves to the first passage of the new page, since the button itself is redrawn away.
+  b.addEventListener('click', () => {
+    const before = viewShown;
+    viewShown += RENDER_STEP;
+    showDepth(depthIndex, null, true);
+    $('distill-view').querySelectorAll('.distill-passage')[before]?.focus();
+  });
   return b;
 }
 
@@ -452,11 +458,19 @@ function fillLeftOut(d = distilled && distilled.depths[depthIndex], state = dist
     const b = document.createElement('button');
     b.type = 'button'; b.className = 'link-btn distill-more';
     b.textContent = `Showing ${shown.length.toLocaleString('en')} of ${left.length.toLocaleString('en')} left-out passages. Show the next ${Math.min(RENDER_STEP, left.length - shown.length).toLocaleString('en')}.`;
-    b.addEventListener('click', () => { leftShown += RENDER_STEP; fillLeftOut(); });
+    b.addEventListener('click', () => {
+      const before = leftShown;
+      leftShown += RENDER_STEP;
+      fillLeftOut();
+      list.querySelectorAll('.distill-passage')[before]?.focus();
+    });
     rows.push(b);
   }
   list.replaceChildren(...rows);
 }
+
+// A share above zero that rounds to 0% reads as nothing kept, so it shows as <1%.
+const pct = (part, whole) => { if (!whole) return '100'; const v = 100 * part / whole; return v > 0 && v < 1 ? '<1' : String(Math.round(v)); };
 
 // The running total: what the reader keeps now (the rule's choice changed by the reader's),
 // against the whole original, and how far through the original the passage on screen sits.
@@ -466,8 +480,6 @@ function updateTotal(kept = keptNow) {
   const bar = $('distill-total');
   if (!bar || !distilled) return;
   const words = kept.reduce((a, p) => a + p.words, 0), chars = kept.reduce((a, p) => a + p.end - p.start, 0);
-  // A share above zero that rounds to 0% reads as nothing kept, so it shows as <1%.
-  const pct = (part, whole) => { if (!whole) return '100'; const v = 100 * part / whole; return v > 0 && v < 1 ? '<1' : String(Math.round(v)); };
   bar.textContent = `Kept: ${words.toLocaleString('en')} of ${distilled.total_words.toLocaleString('en')} words (${pct(words, distilled.total_words)}%) · `
     + `${kept.length.toLocaleString('en')} of ${distilled.passage_count.toLocaleString('en')} passages · `
     + `${chars.toLocaleString('en')} of ${distilled.total_chars.toLocaleString('en')} characters · reading at ${readingAt()}% of the original`;
@@ -492,8 +504,12 @@ window.addEventListener('scroll', () => {
 
 // focusAfter 'act' puts focus on the picked passage's main action after the view is rebuilt.
 function showDepth(i, focusAfter = null, more = false) {
-  // Another depth or view starts again from the first page of passages; "Show more" keeps the pages shown.
-  if (!more) { viewShown = RENDER_STEP; leftShown = RENDER_STEP; }
+  // Another depth or view starts again from the first page of passages. Redrawing the same depth
+  // and view (a pick, a keep or leave-out, "Show more") keeps the pages already shown.
+  const whole = Boolean($('distill-whole')?.checked);
+  const key = `${i}:${whole}`;
+  if (!more && key !== viewKey) { viewShown = RENDER_STEP; leftShown = RENDER_STEP; }
+  viewKey = key;
   // A change is announced once; when the reader moves on (another depth, view or selection) it is retired.
   if (announced && distillLine().textContent === announced) distillStatus('');
   announced = '';
@@ -504,7 +520,7 @@ function showDepth(i, focusAfter = null, more = false) {
   const n = distilled.passage_count;
   const { d, all, state, kept } = depthView();
   $('distill-depth-name').textContent = `${d.label} (${i + 1} of ${distilled.depths.length})`;
-  const share = distilled.total_chars ? Math.round(100 * d.chars / distilled.total_chars) : 100;
+  const share = pct(d.chars, distilled.total_chars);
   const mine = [...state.values()].filter(s => s === 'mine').length, dropped = [...state.values()].filter(s => s === 'dropped').length;
   $('distill-stats').textContent = `${d.count.toLocaleString('en')} of ${n.toLocaleString('en')} passages; ${d.chars.toLocaleString('en')} of ${distilled.total_chars.toLocaleString('en')} characters (${share}%).`
     + (mine || dropped ? ` Your changes at this depth: ${mine} kept, ${dropped} left out.` : '');
@@ -519,7 +535,6 @@ function showDepth(i, focusAfter = null, more = false) {
   }
   const view = $('distill-view');
   view.replaceChildren();
-  const whole = Boolean($('distill-whole')?.checked);
   view.classList.toggle('whole', whole);
   if (whole) {
     // The whole original, in order, with the text between passages as it stands. The picked
@@ -536,6 +551,8 @@ function showDepth(i, focusAfter = null, more = false) {
       if (cut < text.length) view.append(text.slice(cut));
       box = null;
     };
+    // A picked passage is always drawn, with its actions: the pages extend to reach it.
+    if (picked >= viewShown) viewShown = Math.ceil((picked + 1) / RENDER_STEP) * RENDER_STEP;
     const shown = all.slice(0, viewShown);
     for (const p of shown) {
       between(distilledSource.slice(pos, p.start));
@@ -579,6 +596,7 @@ function distillOriginal() {
     if (!source.trim()) throw new Error('Add an original source first.');
     distilled = distill(source);
     distilledSource = source;
+    viewKey = '';
     readerChoice = new Map(); picked = -1; fingerprint = null; announced = '';
     if ($('distill-copy-status')) $('distill-copy-status').textContent = '';
     hashText(source).then(h => { if (distilledSource === source) { fingerprint = h; refreshCopy(); } });
@@ -631,7 +649,7 @@ const TEXT_FILE = /\.(txt|text|md|markdown|html?|csv|log)$/i;
 const isHtml = file => /\.html?$/i.test(file.name) || file.type === 'text/html';
 function htmlToText(html) {
   const doc = new window.DOMParser().parseFromString(html, 'text/html');
-  doc.querySelectorAll('script, style, template, noscript, head').forEach(el => el.remove());
+  doc.querySelectorAll('script, style, template, noscript, head, [hidden], [aria-hidden="true"]').forEach(el => el.remove());
   const BLOCK = /^(P|DIV|SECTION|ARTICLE|HEADER|FOOTER|MAIN|ASIDE|NAV|BLOCKQUOTE|PRE|TABLE|TR|UL|OL|DL|DT|DD|FIGURE|FIGCAPTION|HR|H[1-6]|LI)$/;
   const parts = [];
   const walk = (node, pre) => {
@@ -666,14 +684,16 @@ async function openFile(file) {
   $('prose').value = text;
   $('prose').dispatchEvent(new window.Event('input', { bubbles: true }));
   distillOriginal();
-  if (distilled) distillStatus(`Opened ${file.name}: ${$('prose').value.length.toLocaleString('en')} characters${isHtml(file) ? ' of visible text' : ''}, read in this browser. ${readyLine()}`);
+  if (distilled) distillStatus(`Opened ${file.name}: ${$('prose').value.length.toLocaleString('en')} characters${isHtml(file) ? ' of text from the HTML' : ''}, read in this browser. ${readyLine()}`);
 }
 $('prose-file')?.addEventListener('change', () => { const f = $('prose-file').files?.[0]; openFile(f).finally(() => { $('prose-file').value = ''; }); });
 $('prose-file-btn')?.addEventListener('click', () => $('prose-file').click());
 // A file dropped outside a file field would make the browser leave the page and lose the work.
+// Only drags that carry files are stopped; dragged text still drops into a text box as before.
 const fileFieldTarget = e => e.target instanceof window.HTMLInputElement && e.target.type === 'file';
-window.addEventListener('dragover', e => { if (!fileFieldTarget(e)) e.preventDefault(); });
-window.addEventListener('drop', e => { if (!fileFieldTarget(e)) e.preventDefault(); });
+const carriesFiles = e => [...(e.dataTransfer?.types || [])].includes('Files');
+window.addEventListener('dragover', e => { if (carriesFiles(e) && !fileFieldTarget(e)) e.preventDefault(); });
+window.addEventListener('drop', e => { if (carriesFiles(e) && !fileFieldTarget(e)) e.preventDefault(); });
 $('prose').addEventListener('drop', e => {
   const file = e.dataTransfer?.files?.[0];
   if (!file) return;

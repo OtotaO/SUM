@@ -236,3 +236,15 @@ test('text without sentence punctuation is cut into passages of at most MAX_PASS
   const solid = 'x'.repeat(3000);
   assert.deepEqual(passages(solid).map(sp => sp.end - sp.start), [1200, 1200, 600]);
 });
+
+test('a cut at the passage limit never separates a surrogate pair', () => {
+  const text = 'a' + '😀'.repeat(700);
+  const spans = passages(text);
+  assert.deepEqual(spans.map(sp => [sp.start, sp.end]), [[0, 1199], [1199, 1401]]);
+  for (const sp of spans) assert.equal(text.slice(sp.start, sp.end).isWellFormed?.() ?? true, true);
+});
+
+test('in scripts written without spaces each character counts as a word', () => {
+  assert.equal(distill('中文测试。Hello world, it\'s fine.').total_words, 8);
+  assert.equal(distill('東京は大きい。').total_words, 6);
+});
