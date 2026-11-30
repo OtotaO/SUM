@@ -894,7 +894,7 @@ test('text over 100,000 characters is kept and refused explicitly, never truncat
     const long = 'x'.repeat(100001);
     p.input('prose', long);
     assert.equal(p.$('prose').value.length, 100001);
-    assert.equal(p.$('char-count').textContent, '100,001 chars · over the 100,000 limit');
+    assert.equal(p.$('char-count').textContent, '100,001 chars · over the 100,000 limit for comparing and extraction; the depth reader reads any length');
     p.$('attest').click();
     await until(() => p.$('workbench-status').textContent.includes('100,000'));
     assert.equal(p.$('workbench-status').textContent, 'Text must be at most 100,000 characters; this box has 100,001. Nothing was sent or compared. Split the document into sections.');
@@ -957,17 +957,18 @@ test('the original reads at depths in the page, with no request, and passages se
     assert.equal(p.$('distill-view').querySelector('.distill-gap'), null);
     assert.equal(p.$('distill-left-summary').textContent, 'Nothing left out at this depth');
     assert.match(p.$('distill-tags').textContent, /tenant/);
-    assert.match(p.$('distill-method').textContent, /sum\.distill:extractive_coverage_v2/);
+    assert.match(p.$('distill-method').textContent, /sum\.distill:extractive_coverage_v3/);
     p.input('prose', source + ' Edited.');
     assert.equal(p.$('distill-panel').hidden, true, 'an edit hides depths of the old text');
     assert.equal(p.$('distill-status').textContent, '', 'and clears their status line');
     p.input('prose', '   ');
     p.$('distill-btn').click();
     assert.equal(p.$('distill-status').textContent, 'Add an original source first.');
+    // The depth reader has no length limit; comparing and extraction keep theirs.
     p.input('prose', 'x'.repeat(100001));
     p.$('distill-btn').click();
-    assert.match(p.$('distill-status').textContent, /at most 100,000 characters/);
-    assert.equal(p.$('distill-panel').hidden, true);
+    assert.equal(p.$('distill-panel').hidden, false);
+    assert.match(p.$('distill-total').textContent, /^Kept: /);
     assert.equal(p.requests.length, 0);
     assert.deepEqual(p.errors, []);
   } finally { p.close(); }
@@ -1499,8 +1500,12 @@ test('the copy is the kept passages verbatim with positions, the fingerprint, th
     }
     const hash = 'sha256-' + Buffer.from(await webcrypto.subtle.digest('SHA-256', new TextEncoder().encode(LEASE))).toString('hex');
     assert.ok(text.includes(`Text fingerprint: ${hash}`));
-    assert.ok(text.includes('Passages picked by: sum.distill:extractive_coverage_v2.'));
+    assert.ok(text.includes('Passages picked by: sum.distill:extractive_coverage_v3.'));
     assert.ok(text.includes(`Changed by the reader: kept [${start}-${start + out.textContent.length}]`));
+    // The preview is built while its box is open.
+    assert.equal(p.$('distill-out').textContent, '', 'a closed preview is not built');
+    p.$('distill-out-box').open = true;
+    p.$('distill-out-box').dispatchEvent(new p.window.Event('toggle'));
     await until(() => p.$('distill-out').textContent.includes(hash));
     assert.equal(p.$('distill-out').textContent, text, 'the preview is what is copied');
     assert.equal(p.requests.length, 0, 'nothing is sent');
@@ -1663,3 +1668,109 @@ test('hidden new controls stay hidden against the page\'s own display rules', as
   assert.equal(dom.window.getComputedStyle(doc.getElementById('distill-copy-row')).display, 'flex', 'shown, it lays out as before');
 });
 
+
+// A long original made of varied sentences, so the depth reader has words to rank.
+function longOriginal(chars) {
+  const who = ['The council', 'The tenant', 'The auditor', 'The board', 'The agency', 'The court', 'The museum', 'The school'];
+  const did = ['approved', 'reviewed', 'questioned', 'funded', 'delayed', 'published', 'rejected', 'extended'];
+  const what = ['the transit budget', 'the housing plan', 'the water report', 'the safety rules', 'the library hours', 'the tax schedule', 'the grant terms', 'the bridge repairs'];
+  let out = '', i = 0;
+  while (out.length < chars) { out += `${who[i % 8]} ${did[(i * 3) % 8]} ${what[(i * 5) % 8]} in section ${i % 37}${i % 11 === 0 ? '.\n\n' : '. '}`; i++; }
+  return out;
+}
+
+test('a long original reads at depths a page of passages at a time, with a running total of what is kept', async () => {
+  const p = await page();
+  try {
+    const text = longOriginal(400000);
+    p.input('prose', text);
+    p.$('distill-btn').click();
+    assert.equal(p.$('distill-panel').hidden, false);
+    assert.equal(p.$('distill-total').hidden, false);
+    assert.match(p.$('distill-total').textContent, /^Kept: [\d,]+ of [\d,]+ words \(<1%\) · 1 of [\d,]+ passages · [\d,]+ of [\d,]+ characters · reading at \d+% of the original$/);
+    assert.match(p.$('distill-depth-name').textContent, /^headline/);
+    // The second depth is a fixed size, not a tenth of a 400,000-character text.
+    p.$('distill-depth').value = '1'; p.$('distill-depth').dispatchEvent(new p.window.Event('input'));
+    assert.match(p.$('distill-depth-name').textContent, /^about 250 words/);
+    const kept = Number(/^Kept: ([\d,]+) of/.exec(p.$('distill-total').textContent)[1].replace(/,/g, ''));
+    assert.ok(kept > 0 && kept <= 250, `kept ${kept} words`);
+    // The whole-text view draws the first page of passages, then a button for the next.
+    p.$('distill-whole').checked = true; p.$('distill-whole').dispatchEvent(new p.window.Event('change'));
+    const drawn = () => p.$('distill-view').querySelectorAll('.distill-passage').length;
+    assert.equal(drawn(), 1000);
+    const more = p.$('distill-view').querySelector('.distill-more');
+    assert.match(more.textContent, /^Showing 1,000 of [\d,]+ passages of the original\. Show the next 1,000\.$/);
+    more.click();
+    assert.equal(drawn(), 2000);
+    assert.match(p.$('distill-total').textContent, /reading at 0% of the original$/);
+    // The left-out list is built only while it is open, a page at a time.
+    assert.equal(p.$('distill-left-list').children.length, 0);
+    p.$('distill-left').open = true; p.$('distill-left').dispatchEvent(new p.window.Event('toggle'));
+    assert.equal(p.$('distill-left-list').querySelectorAll('.distill-passage').length, 1000);
+    assert.ok(p.$('distill-left-list').querySelector('.distill-more'));
+    // Moving to another depth starts again from the first page.
+    p.$('distill-depth').value = '2'; p.$('distill-depth').dispatchEvent(new p.window.Event('input'));
+    assert.equal(drawn(), 1000);
+    assert.equal(p.requests.length, 0);
+    assert.deepEqual(p.errors, []);
+  } finally { p.close(); }
+});
+
+test('the running total counts the reader\'s own changes, and a depth past the ranking says it follows source order', async () => {
+  const p = await page();
+  try {
+    p.input('prose', 'Rent is due monthly. The deposit is refundable. Rent may rise yearly. The deposit covers damage. Pets are allowed. Parking is free.');
+    p.$('distill-btn').click();
+    const words = () => Number(/^Kept: (\d+) of/.exec(p.$('distill-total').textContent)[1]);
+    const before = words();
+    p.$('distill-whole').checked = true; p.$('distill-whole').dispatchEvent(new p.window.Event('change'));
+    const out = [...p.$('distill-view').querySelectorAll('.distill-passage')].find(b => b.classList.contains('out'));
+    out.click();
+    p.$('distill-view').querySelector('.distill-pick [data-act="main"]').click();
+    assert.equal(words(), before + out.textContent.split(/\s+/).length, 'a passage the reader keeps adds its words');
+    const max = Number(p.$('distill-depth').max);
+    const notes = [];
+    for (let i = 0; i <= max; i++) {
+      p.$('distill-depth').value = String(i); p.$('distill-depth').dispatchEvent(new p.window.Event('input'));
+      notes.push(p.$('distill-order-note').hidden ? '' : p.$('distill-order-note').textContent);
+    }
+    assert.equal(notes[max], '', 'the full text needs no note');
+    for (const note of notes.filter(Boolean)) assert.match(note, /^The method ranks \d+ passages by the repeated words they add; the other \d+ kept at this depth follow in source order\.$/);
+  } finally { p.close(); }
+});
+
+test('a text, Markdown or HTML file opens into the original box and reads at depths, in the browser', async () => {
+  const p = await page();
+  try {
+    assert.equal(p.$('prose-file-btn').hidden, false);
+    const open = file => {
+      Object.defineProperty(p.$('prose-file'), 'files', { value: [file], configurable: true });
+      p.$('prose-file').dispatchEvent(new p.window.Event('change'));
+    };
+    open({ name: 'lease.html', type: 'text/html', text: async () => '<html><head><title>Ignored</title><style>p{}</style></head><body><h1>Lease</h1><p>Alice may   cancel with notice.</p><script>steal()</script><ul><li>Rent is due monthly.</li><li>The deposit is refundable.</li></ul></body></html>' });
+    await until(() => !p.$('distill-panel').hidden);
+    assert.equal(p.$('prose').value, '# Lease\n\nAlice may cancel with notice.\n\n- Rent is due monthly.\n\n- The deposit is refundable.');
+    assert.match(p.$('distill-status').textContent, /^Opened lease\.html: \d+ characters of visible text, read in this browser\. Depths ready\./);
+    assert.equal(p.$('char-count').textContent, `${p.$('prose').value.length} chars`, 'the box counts what was opened');
+    // A box that already holds text is not replaced.
+    open({ name: 'notes.md', type: 'text/markdown', text: async () => '# Other' });
+    await until(() => p.$('distill-status').textContent.startsWith('Clear the original box'));
+    assert.match(p.$('prose').value, /^# Lease/);
+    p.input('prose', '');
+    open({ name: 'photo.png', type: 'image/png', text: async () => 'PNG' });
+    await until(() => p.$('distill-status').textContent.includes('was not opened'));
+    assert.equal(p.$('distill-status').textContent, 'photo.png was not opened: only plain text, Markdown and HTML files can be read here.');
+    open({ name: 'data.txt', type: 'text/plain', text: async () => 'abc\u0000def' });
+    await until(() => p.$('distill-status').textContent.includes('binary'));
+    assert.equal(p.$('prose').value, '');
+    // A file dropped on the original box opens the same way.
+    const drop = new p.window.Event('drop', { bubbles: true, cancelable: true });
+    Object.defineProperty(drop, 'dataTransfer', { value: { files: [{ name: 'notes.md', type: '', text: async () => '# Notes\n\nThe board approved the plan. The plan starts in May.' }] } });
+    p.$('prose').dispatchEvent(drop);
+    assert.equal(drop.defaultPrevented, true);
+    await until(() => !p.$('distill-panel').hidden);
+    assert.match(p.$('prose').value, /^# Notes/);
+    assert.equal(p.requests.length, 0, 'opening a file sends nothing');
+    assert.deepEqual(p.errors, []);
+  } finally { p.close(); }
+});

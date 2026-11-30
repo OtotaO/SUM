@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { distill, passages, rankPassages, DISTILLER_ID } from './distiller.js';
+import { distill, passages, rankPassages, DISTILLER_ID, MAX_PASSAGE_CHARS } from './distiller.js';
 
 const bills = JSON.parse(await readFile(new URL('../fixtures/meaning_receipts_billsum/corpus_billsum_test_first64.json', import.meta.url))).pairs;
 const receiptFormat = await readFile(new URL('../docs/RENDER_RECEIPT_FORMAT.md', import.meta.url), 'utf8');
@@ -107,14 +107,13 @@ test('segmentation joins wrapped lines and splits at sentences, headings, list i
     'The tenant may cancel\nwith 30 days notice.', 'Dr. Smith agrees with\n20 U.S.C. 1099b.', 'Done!', '# Terms', 'Rent is due.', '- first item', '- second item', '(a) A clause', 'Last line']);
 });
 
-test('empty, blank, single-passage and over-limit inputs', () => {
+test('empty, blank, single-passage and non-string inputs', () => {
   assert.deepEqual(distill('').depths, []);
   assert.deepEqual(distill(' \n\t ').depths, []);
   assert.equal(distill('').passage_count, 0);
   const one = distill('no terminal punctuation here');
   assert.deepEqual(one.depths.map(d => [d.label, d.count]), [['full text', 1]]);
-  assert.throws(() => distill('a'.repeat(100001)), /at most 100,000/);
-  assert.throws(() => distill(null), /at most 100,000/);
+  assert.throws(() => distill(null), /must be a string/);
 });
 
 test('lowercase dotted abbreviations such as i.i.d. and a.k.a. do not end a passage before a lowercase word', () => {
@@ -179,7 +178,61 @@ test('a real bill reads at three or more depths', () => {
   for (const p of bills) {
     const d = distill(p.source);
     assert.ok(d.depths.length >= 3, `${p.id} has ${d.depths.length} depths`);
-    const share = { headline: 0, brief: 0.1, summary: 0.25, half: 0.5, 'full text': 1 };
-    for (const depth of d.depths) assert.ok(depth.chars <= share[depth.label] * d.total_chars || depth.count === 1, `${p.id} ${depth.label}`);
+    for (const depth of d.depths) {
+      const { unit, amount } = depth.budget;
+      const fits = unit === 'words' ? depth.words <= amount : depth.chars <= amount * d.total_chars;
+      assert.ok(fits || depth.count === 1, `${p.id} ${depth.label}`);
+    }
   }
+});
+
+// A long document built from varied sentences, so coverage has words to rank.
+function longText(chars) {
+  const subjects = ['The council', 'The tenant', 'The auditor', 'The board', 'The agency', 'The court', 'The museum', 'The school'];
+  const verbs = ['approved', 'reviewed', 'questioned', 'funded', 'delayed', 'published', 'rejected', 'extended'];
+  const objects = ['the transit budget', 'the housing plan', 'the water report', 'the safety rules', 'the library hours', 'the tax schedule', 'the grant terms', 'the bridge repairs'];
+  let out = '', i = 0;
+  while (out.length < chars) {
+    out += `${subjects[i % 8]} ${verbs[(i * 3) % 8]} ${objects[(i * 5) % 8]} in section ${i % 37}${i % 11 === 0 ? '.\n\n' : '. '}`;
+    i++;
+  }
+  return out;
+}
+
+test('text of any length is read: no character limit on the depth reader', () => {
+  const text = longText(300000);
+  const d = distill(text);
+  assert.ok(d.passage_count > 1000);
+  assert.equal(d.depths[d.depths.length - 1].label, 'full text');
+  assert.equal(d.depths[d.depths.length - 1].count, d.passage_count);
+});
+
+test('a long document opens with short fixed-size depths, not a tenth of its length', () => {
+  const d = distill(longText(300000));
+  const labels = d.depths.map(x => x.label);
+  assert.deepEqual(labels.slice(0, 4), ['headline', 'about 250 words', 'about 1,000 words', 'about 4,000 words']);
+  for (const depth of d.depths.filter(x => x.budget.unit === 'words')) assert.ok(depth.words <= depth.budget.amount, depth.label);
+  for (let i = 1; i < d.depths.length; i++) assert.ok(d.depths[i].count > d.depths[i - 1].count, 'depths grow strictly');
+});
+
+test('words and characters are counted for every depth and the whole text', () => {
+  const text = 'Rent is due monthly. The deposit is refundable. Rent may rise yearly. The deposit covers damage.';
+  const d = distill(text);
+  assert.equal(d.total_words, 16);
+  for (const depth of d.depths) {
+    assert.equal(depth.words, depth.passages.reduce((a, p) => a + p.words, 0));
+    assert.equal(depth.chars, depth.passages.reduce((a, p) => a + p.end - p.start, 0));
+  }
+  assert.ok(d.ranked_count >= 1 && d.ranked_count <= d.passage_count);
+});
+
+test('text without sentence punctuation is cut into passages of at most MAX_PASSAGE_CHARS, at whitespace', () => {
+  const text = Array.from({ length: 3000 }, (_, i) => `word${i % 50}`).join(' ');
+  const spans = passages(text);
+  assert.ok(spans.length > 1);
+  for (const sp of spans) assert.ok(sp.end - sp.start <= MAX_PASSAGE_CHARS);
+  for (const sp of spans.slice(0, -1)) assert.ok(/\s/.test(text[sp.end]) || sp.end - sp.start === MAX_PASSAGE_CHARS);
+  assert.equal(spans.map(sp => text.slice(sp.start, sp.end)).join(' '), text);
+  const solid = 'x'.repeat(3000);
+  assert.deepEqual(passages(solid).map(sp => sp.end - sp.start), [1200, 1200, 600]);
 });
