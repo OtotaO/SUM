@@ -182,7 +182,8 @@ function depthCounts(lengths, words) {
 // A word is a run of letters or digits; in scripts written without spaces (Han, Hiragana,
 // Katakana) each character counts as one word, so the word budgets do not swell there.
 const NO_SPACE = '\\p{Script=Han}\\p{Script=Hiragana}\\p{Script=Katakana}';
-const WORD = new RegExp(`[${NO_SPACE}]|(?:(?![${NO_SPACE}])[\\p{L}\\p{N}])+(?:['’]\\p{L}+)?`, 'gu');
+// Combining marks belong to the word they sit in (Devanagari vowel signs, Arabic harakat, NFD accents).
+const WORD = new RegExp(`[${NO_SPACE}]|(?:(?![${NO_SPACE}])[\\p{L}\\p{M}\\p{N}])+(?:['’](?:(?![${NO_SPACE}])[\\p{L}\\p{M}])+)?`, 'gu');
 function countWords(text, start, end) {
   let n = 0;
   for (const _ of text.slice(start, end).matchAll(WORD)) n++;

@@ -643,7 +643,7 @@ $('distill-left')?.addEventListener('toggle', () => { if (distilled) fillLeftOut
 $('distill-out-box')?.addEventListener('toggle', () => refreshCopy());
 
 // A file opened or dropped here is read in this browser; nothing is uploaded. Plain text and
-// Markdown are used as they are; HTML is reduced to its visible text, with headings, list items
+// Markdown are used as they are; HTML is reduced to its text, with headings, list items
 // and paragraphs kept on lines of their own.
 const TEXT_FILE = /\.(txt|text|md|markdown|html?|csv|log)$/i;
 const isHtml = file => /\.html?$/i.test(file.name) || file.type === 'text/html';
@@ -668,8 +668,12 @@ function htmlToText(html) {
     }
   };
   walk(doc.body || doc.documentElement, false);
-  // Collapsing whitespace leaves one space at the start of a line; text inside PRE keeps its indent.
-  return parts.join('').split('\n').map(line => line.trimEnd().replace(/^ (?=\S)/, '')).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  // A heading or list marker whose content starts with a block (<li><p>, as Markdown renders a loose
+  // list) joins that content on its own line; collapsing whitespace leaves one space at the start of
+  // a line, which is removed, and a marker keeps a single space after it.
+  return parts.join('').replace(/(^|\n)(#{1,6} |- )\s*\n+/g, '$1$2').split('\n')
+    .map(line => line.trimEnd().replace(/^ (?=\S)/, '').replace(/^(#{1,6}|-) {2,}/, '$1 '))
+    .join('\n').replace(/\n{3,}/g, '\n\n').trim();
 }
 async function openFile(file) {
   if (!file) return;
@@ -679,6 +683,8 @@ async function openFile(file) {
   }
   if ($('prose').value.trim()) { distillStatus('Clear the original box to open a file. Your text was kept.'); return; }
   const raw = await file.text();
+  // Text typed, or another file opened, while this one was read is not replaced either.
+  if ($('prose').value.trim()) { distillStatus('Clear the original box to open a file. Your text was kept.'); return; }
   if (raw.includes('\u0000')) { distillStatus(`${file.name} was not opened: it looks like a binary file, not text.`); return; }
   const text = isHtml(file) ? htmlToText(raw) : raw;
   $('prose').value = text;

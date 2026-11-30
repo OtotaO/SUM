@@ -1756,6 +1756,11 @@ test('a text, Markdown or HTML file opens into the original box and reads at dep
     open({ name: 'notes.md', type: 'text/markdown', text: async () => '# Other' });
     await until(() => p.$('distill-status').textContent.startsWith('Clear the original box'));
     assert.match(p.$('prose').value, /^# Lease/);
+    // A loose list, as Markdown renders it (<li><p>), keeps each item on one '- ' line.
+    p.input('prose', '');
+    open({ name: 'list.html', type: 'text/html', text: async () => '<ul>\n<li>\n<p>Rent is due.</p>\n</li>\n<li>\n<p>The deposit is refundable.</p>\n</li>\n</ul>' });
+    await until(() => p.$('prose').value.startsWith('- '));
+    assert.equal(p.$('prose').value, '- Rent is due.\n\n- The deposit is refundable.');
     p.input('prose', '');
     open({ name: 'photo.png', type: 'image/png', text: async () => 'PNG' });
     await until(() => p.$('distill-status').textContent.includes('was not opened'));

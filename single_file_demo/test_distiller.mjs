@@ -247,4 +247,6 @@ test('a cut at the passage limit never separates a surrogate pair', () => {
 test('in scripts written without spaces each character counts as a word', () => {
   assert.equal(distill('中文测试。Hello world, it\'s fine.').total_words, 8);
   assert.equal(distill('東京は大きい。').total_words, 6);
+  assert.equal(distill("Tom's東京タワー").total_words, 6, 'an apostrophe word stops at Han and kana');
+  assert.equal(distill('नमस्ते दुनिया').total_words, 2, 'combining marks stay inside their word');
 });
