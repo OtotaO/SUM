@@ -1764,6 +1764,11 @@ test('a text, Markdown or HTML file opens into the original box and reads at dep
     open({ name: 'empty.html', type: 'text/html', text: async () => '<h2><a href="#a"></a></h2><p>Section body.</p><ul><li></li></ul><p>After.</p>' });
     await until(() => p.$('prose').value.includes('After.'));
     assert.equal(p.$('prose').value, '##\n\nSection body.\n\n-\n\nAfter.');
+    // A block with no text before an item's text (an image paragraph, an empty table cell) keeps the item on one line.
+    p.input('prose', '');
+    open({ name: 'img.html', type: 'text/html', text: async () => '<ul><li><p><img src="x.png"></p><p>Caption text</p></li><li><table><tr><td></td><td>Cell</td></tr></table></li></ul>' });
+    await until(() => p.$('prose').value.includes('Cell'));
+    assert.equal(p.$('prose').value, '- Caption text\n\n- Cell');
     // A loose list, as Markdown renders it (<li><p>), keeps each item on one '- ' line.
     p.input('prose', '');
     open({ name: 'list.html', type: 'text/html', text: async () => '<ul>\n<li>\n<p>Rent is due.</p>\n</li>\n<li>\n<p>The deposit is refundable.</p>\n</li>\n</ul>' });

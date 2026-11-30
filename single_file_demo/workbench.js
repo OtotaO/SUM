@@ -653,14 +653,15 @@ function htmlToText(html) {
   const BLOCK = /^(P|DIV|SECTION|ARTICLE|HEADER|FOOTER|MAIN|ASIDE|NAV|BLOCKQUOTE|PRE|TABLE|TR|UL|OL|DL|DT|DD|FIGURE|FIGCAPTION|HR|H[1-6]|LI)$/;
   const parts = [];
   // After a heading or list marker, `lead.open` holds until the item's first text: until then a
-  // block inside the item (<li><p>, as Markdown renders a loose list) adds no line break, and
-  // leading whitespace is dropped, so the text stays on the marker's line. An item with no text
-  // ends on its own line, and the block after it is not drawn in.
+  // block inside the item (<li><p>, as Markdown renders a loose list, or an empty block before
+  // it) adds no line break, and leading whitespace outside PRE is dropped, so the text stays on
+  // the marker's line. An item with no text ends on its own line, and the block after it is not
+  // drawn in.
   const walk = (node, pre, lead) => {
     for (const child of node.childNodes) {
       if (child.nodeType === 3) {
         let text = pre ? child.nodeValue : child.nodeValue.replace(/\s+/g, ' ');
-        if (lead?.open) { text = text.replace(/^\s+/, ''); if (text) lead.open = false; }
+        if (lead?.open) { if (!pre) text = text.replace(/^\s+/, ''); if (text.trim()) lead.open = false; }
         if (text) parts.push(text);
         continue;
       }
@@ -673,8 +674,9 @@ function htmlToText(html) {
       let inner = lead;
       if (marker) { parts.push(marker); inner = { open: true }; }
       walk(child, pre || tag === 'PRE', inner);
-      if (block) { parts.push('\n\n'); if (lead) lead.open = false; }
-      else if (tag === 'TD' || tag === 'TH') parts.push(' ');
+      // A block that held no text (an image, an empty paragraph, a rule) leaves the marker open.
+      if (block) { if (!lead?.open) parts.push('\n\n'); }
+      else if ((tag === 'TD' || tag === 'TH') && !lead?.open) parts.push(' ');
     }
   };
   walk(doc.body || doc.documentElement, false, null);
