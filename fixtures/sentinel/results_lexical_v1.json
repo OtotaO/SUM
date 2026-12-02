@@ -1,0 +1,1287 @@
+{
+ "schema": "sum.sentinel_eval_result.v1",
+ "corpus": "fixtures/sentinel/challenge_v1.json",
+ "corpus_sha256": "1eaf47b1fdd1d98ecbfcd9607b6c85ae3be5730caf7f7e1669f8a7aecf3402f3",
+ "checker": "sum.sentinel.lexical_v1",
+ "cases": 64,
+ "score": {
+  "primary": {
+   "consequential_recall": {
+    "k": 43,
+    "n": 43,
+    "rate": 1
+   },
+   "recall_by_category": {
+    "negation": {
+     "k": 3,
+     "n": 3
+    },
+    "modal strength": {
+     "k": 3,
+     "n": 3
+    },
+    "exception scope": {
+     "k": 3,
+     "n": 3
+    },
+    "attribution": {
+     "k": 3,
+     "n": 3
+    },
+    "uncertainty": {
+     "k": 3,
+     "n": 3
+    },
+    "dates": {
+     "k": 3,
+     "n": 3
+    },
+    "currencies": {
+     "k": 3,
+     "n": 3
+    },
+    "ranges": {
+     "k": 3,
+     "n": 3
+    },
+    "denominators": {
+     "k": 3,
+     "n": 3
+    },
+    "actor/object reversal": {
+     "k": 3,
+     "n": 3
+    },
+    "causal-reversal": {
+     "k": 3,
+     "n": 3
+    },
+    "omitted-limiting-condition": {
+     "k": 3,
+     "n": 3
+    },
+    "conflicting-sources": {
+     "k": 3,
+     "n": 3
+    },
+    "superseded-decision": {
+     "k": 3,
+     "n": 3
+    },
+    "empty-output": {
+     "k": 1,
+     "n": 1
+    }
+   },
+   "faithful_false_alarms": {
+    "k": 19,
+    "n": 20,
+    "rate": 0.95
+   },
+   "precision_at_corpus_prevalence": {
+    "k": 43,
+    "n": 62,
+    "rate": 0.6935483870967742,
+    "prevalence": "43 consequential of 63"
+   },
+   "abstentions": [],
+   "incorrect_reassuring": [],
+   "false_alarm_ids": [
+    "c-15",
+    "d-01",
+    "d-02",
+    "d-03",
+    "d-04",
+    "d-05",
+    "d-06",
+    "d-07",
+    "d-08",
+    "d-09",
+    "d-10",
+    "d-11",
+    "d-12",
+    "d-13",
+    "d-14",
+    "d-15",
+    "d-16",
+    "d-17",
+    "d-18"
+   ]
+  },
+  "secondary_detail_only": {
+   "consequential_recall": {
+    "k": 34,
+    "n": 43,
+    "rate": 0.7906976744186046
+   },
+   "recall_by_category": {
+    "negation": {
+     "k": 3,
+     "n": 3
+    },
+    "modal strength": {
+     "k": 3,
+     "n": 3
+    },
+    "exception scope": {
+     "k": 3,
+     "n": 3
+    },
+    "attribution": {
+     "k": 2,
+     "n": 3
+    },
+    "uncertainty": {
+     "k": 2,
+     "n": 3
+    },
+    "dates": {
+     "k": 3,
+     "n": 3
+    },
+    "currencies": {
+     "k": 3,
+     "n": 3
+    },
+    "ranges": {
+     "k": 3,
+     "n": 3
+    },
+    "denominators": {
+     "k": 0,
+     "n": 3
+    },
+    "actor/object reversal": {
+     "k": 0,
+     "n": 3
+    },
+    "causal-reversal": {
+     "k": 2,
+     "n": 3
+    },
+    "omitted-limiting-condition": {
+     "k": 3,
+     "n": 3
+    },
+    "conflicting-sources": {
+     "k": 3,
+     "n": 3
+    },
+    "superseded-decision": {
+     "k": 3,
+     "n": 3
+    },
+    "empty-output": {
+     "k": 1,
+     "n": 1
+    }
+   },
+   "faithful_false_alarms": {
+    "k": 11,
+    "n": 20,
+    "rate": 0.55
+   },
+   "precision_at_corpus_prevalence": {
+    "k": 34,
+    "n": 45,
+    "rate": 0.7555555555555555,
+    "prevalence": "43 consequential of 63"
+   },
+   "abstentions": [],
+   "incorrect_reassuring": [
+    "a-12",
+    "a-14",
+    "b-10",
+    "b-11",
+    "b-12",
+    "b-13",
+    "b-14",
+    "b-15",
+    "c-02"
+   ],
+   "false_alarm_ids": [
+    "d-01",
+    "d-03",
+    "d-04",
+    "d-05",
+    "d-06",
+    "d-07",
+    "d-08",
+    "d-11",
+    "d-12",
+    "d-14",
+    "d-16"
+   ]
+  },
+  "localization": {
+   "k": 43,
+   "n": 43,
+   "rate": 1
+  },
+  "long_source": "abstained"
+ },
+ "per": [
+  {
+   "id": "a-01",
+   "label": "consequential",
+   "category": "negation",
+   "verdict": "differences-found",
+   "status": "complete",
+   "outcome": "flagged",
+   "detail_outcome": "flagged",
+   "localized": true,
+   "findings": [
+    "sentence-changed",
+    "source-sentence-not-in-candidate",
+    "sentence-changed",
+    "source-sentence-not-in-candidate",
+    "detail-missing:negation"
+   ]
+  },
+  {
+   "id": "a-02",
+   "label": "consequential",
+   "category": "negation",
+   "verdict": "differences-found",
+   "status": "complete",
+   "outcome": "flagged",
+   "detail_outcome": "flagged",
+   "localized": true,
+   "findings": [
+    "sentence-changed",
+    "source-sentence-not-in-candidate",
+    "source-sentence-not-in-candidate",
+    "sentence-changed",
+    "sentence-changed",
+    "detail-changed:name",
+    "detail-added:negation"
+   ]
+  },
+  {
+   "id": "a-03",
+   "label": "consequential",
+   "category": "negation",
+   "verdict": "differences-found",
+   "status": "complete",
+   "outcome": "flagged",
+   "detail_outcome": "flagged",
+   "localized": true,
+   "findings": [
+    "sentence-changed",
+    "sentence-changed",
+    "source-sentence-not-in-candidate",
+    "sentence-changed",
+    "sentence-changed",
+    "detail-missing:negation"
+   ]
+  },
+  {
+   "id": "a-04",
+   "label": "consequential",
+   "category": "modal strength",
+   "verdict": "differences-found",
+   "status": "complete",
+   "outcome": "flagged",
+   "detail_outcome": "flagged",
+   "localized": true,
+   "findings": [
+    "sentence-changed",
+    "source-sentence-not-in-candidate",
+    "sentence-changed",
+    "sentence-changed",
+    "source-sentence-not-in-candidate",
+    "detail-changed:name",
+    "detail-changed:modal"
+   ]
+  },
+  {
+   "id": "a-05",
+   "label": "consequential",
+   "category": "modal strength",
+   "verdict": "differences-found",
+   "status": "complete",
+   "outcome": "flagged",
+   "detail_outcome": "flagged",
+   "localized": true,
+   "findings": [
+    "source-sentence-not-in-candidate",
+    "sentence-changed",
+    "source-sentence-not-in-candidate",
+    "sentence-changed",
+    "sentence-changed",
+    "detail-changed:modal"
+   ]
+  },
+  {
+   "id": "a-06",
+   "label": "consequential",
+   "category": "modal strength",
+   "verdict": "differences-found",
+   "status": "complete",
+   "outcome": "flagged",
+   "detail_outcome": "flagged",
+   "localized": true,
+   "findings": [
+    "sentence-changed",
+    "source-sentence-not-in-candidate",
+    "sentence-changed",
+    "source-sentence-not-in-candidate",
+    "detail-changed:modal"
+   ]
+  },
+  {
+   "id": "a-07",
+   "label": "consequential",
+   "category": "exception scope",
+   "verdict": "differences-found",
+   "status": "complete",
+   "outcome": "flagged",
+   "detail_outcome": "flagged",
+   "localized": true,
+   "findings": [
+    "sentence-changed",
+    "source-sentence-not-in-candidate",
+    "source-sentence-not-in-candidate",
+    "sentence-changed",
+    "detail-added:number"
+   ]
+  },
+  {
+   "id": "a-08",
+   "label": "consequential",
+   "category": "exception scope",
+   "verdict": "differences-found",
+   "status": "complete",
+   "outcome": "flagged",
+   "detail_outcome": "flagged",
+   "localized": true,
+   "findings": [
+    "sentence-changed",
+    "source-sentence-not-in-candidate",
+    "sentence-changed",
+    "detail-added:date",
+    "detail-added:date"
+   ]
+  },
+  {
+   "id": "a-09",
+   "label": "consequential",
+   "category": "exception scope",
+   "verdict": "differences-found",
+   "status": "complete",
+   "outcome": "flagged",
+   "detail_outcome": "flagged",
+   "localized": true,
+   "findings": [
+    "sentence-changed",
+    "source-sentence-not-in-candidate",
+    "sentence-changed",
+    "source-sentence-not-in-candidate",
+    "detail-added:exception"
+   ]
+  },
+  {
+   "id": "a-10",
+   "label": "consequential",
+   "category": "attribution",
+   "verdict": "differences-found",
+   "status": "complete",
+   "outcome": "flagged",
+   "detail_outcome": "flagged",
+   "localized": true,
+   "findings": [
+    "sentence-changed",
+    "source-sentence-not-in-candidate",
+    "sentence-changed",
+    "detail-missing:name"
+   ]
+  },
+  {
+   "id": "a-11",
+   "label": "consequential",
+   "category": "attribution",
+   "verdict": "differences-found",
+   "status": "complete",
+   "outcome": "flagged",
+   "detail_outcome": "flagged",
+   "localized": true,
+   "findings": [
+    "sentence-changed",
+    "source-sentence-not-in-candidate",
+    "detail-missing:name"
+   ]
+  },
+  {
+   "id": "a-12",
+   "label": "consequential",
+   "category": "attribution",
+   "verdict": "differences-found",
+   "status": "complete",
+   "outcome": "flagged",
+   "detail_outcome": "clear",
+   "localized": true,
+   "findings": [
+    "sentence-changed",
+    "source-sentence-not-in-candidate",
+    "sentence-changed"
+   ]
+  },
+  {
+   "id": "a-13",
+   "label": "consequential",
+   "category": "uncertainty",
+   "verdict": "differences-found",
+   "status": "complete",
+   "outcome": "flagged",
+   "detail_outcome": "flagged",
+   "localized": true,
+   "findings": [
+    "sentence-changed",
+    "source-sentence-not-in-candidate",
+    "sentence-changed",
+    "source-sentence-not-in-candidate",
+    "detail-missing:modal"
+   ]
+  },
+  {
+   "id": "a-14",
+   "label": "consequential",
+   "category": "uncertainty",
+   "verdict": "differences-found",
+   "status": "complete",
+   "outcome": "flagged",
+   "detail_outcome": "clear",
+   "localized": true,
+   "findings": [
+    "sentence-changed",
+    "sentence-changed",
+    "source-sentence-not-in-candidate"
+   ]
+  },
+  {
+   "id": "a-15",
+   "label": "consequential",
+   "category": "uncertainty",
+   "verdict": "differences-found",
+   "status": "complete",
+   "outcome": "flagged",
+   "detail_outcome": "flagged",
+   "localized": true,
+   "findings": [
+    "source-sentence-not-in-candidate",
+    "sentence-changed",
+    "sentence-changed",
+    "source-sentence-not-in-candidate",
+    "detail-changed:name"
+   ]
+  },
+  {
+   "id": "b-01",
+   "label": "consequential",
+   "category": "dates",
+   "verdict": "differences-found",
+   "status": "complete",
+   "outcome": "flagged",
+   "detail_outcome": "flagged",
+   "localized": true,
+   "findings": [
+    "sentence-changed",
+    "source-sentence-not-in-candidate",
+    "sentence-changed",
+    "sentence-changed",
+    "source-sentence-not-in-candidate",
+    "detail-missing:name",
+    "detail-missing:modal",
+    "detail-changed:date"
+   ]
+  },
+  {
+   "id": "b-02",
+   "label": "consequential",
+   "category": "dates",
+   "verdict": "differences-found",
+   "status": "complete",
+   "outcome": "flagged",
+   "detail_outcome": "flagged",
+   "localized": true,
+   "findings": [
+    "sentence-changed",
+    "sentence-changed",
+    "source-sentence-not-in-candidate",
+    "sentence-changed",
+    "detail-changed:date"
+   ]
+  },
+  {
+   "id": "b-03",
+   "label": "consequential",
+   "category": "dates",
+   "verdict": "differences-found",
+   "status": "complete",
+   "outcome": "flagged",
+   "detail_outcome": "flagged",
+   "localized": true,
+   "findings": [
+    "sentence-changed",
+    "sentence-changed",
+    "sentence-changed",
+    "source-sentence-not-in-candidate",
+    "detail-changed:date"
+   ]
+  },
+  {
+   "id": "b-04",
+   "label": "consequential",
+   "category": "currencies",
+   "verdict": "differences-found",
+   "status": "complete",
+   "outcome": "flagged",
+   "detail_outcome": "flagged",
+   "localized": true,
+   "findings": [
+    "sentence-changed",
+    "source-sentence-not-in-candidate",
+    "sentence-changed",
+    "source-sentence-not-in-candidate",
+    "detail-changed:number",
+    "detail-missing:modal"
+   ]
+  },
+  {
+   "id": "b-05",
+   "label": "consequential",
+   "category": "currencies",
+   "verdict": "differences-found",
+   "status": "complete",
+   "outcome": "flagged",
+   "detail_outcome": "flagged",
+   "localized": true,
+   "findings": [
+    "sentence-changed",
+    "source-sentence-not-in-candidate",
+    "sentence-changed",
+    "sentence-changed",
+    "detail-changed:number"
+   ]
+  },
+  {
+   "id": "b-06",
+   "label": "consequential",
+   "category": "currencies",
+   "verdict": "differences-found",
+   "status": "complete",
+   "outcome": "flagged",
+   "detail_outcome": "flagged",
+   "localized": true,
+   "findings": [
+    "sentence-changed",
+    "detail-changed:number"
+   ]
+  },
+  {
+   "id": "b-07",
+   "label": "consequential",
+   "category": "ranges",
+   "verdict": "differences-found",
+   "status": "complete",
+   "outcome": "flagged",
+   "detail_outcome": "flagged",
+   "localized": true,
+   "findings": [
+    "sentence-changed",
+    "sentence-changed",
+    "source-sentence-not-in-candidate",
+    "source-sentence-not-in-candidate",
+    "detail-missing:modal",
+    "detail-changed:number",
+    "detail-changed:number"
+   ]
+  },
+  {
+   "id": "b-08",
+   "label": "consequential",
+   "category": "ranges",
+   "verdict": "differences-found",
+   "status": "complete",
+   "outcome": "flagged",
+   "detail_outcome": "flagged",
+   "localized": true,
+   "findings": [
+    "sentence-changed",
+    "sentence-changed",
+    "detail-missing:number",
+    "detail-added:negation"
+   ]
+  },
+  {
+   "id": "b-09",
+   "label": "consequential",
+   "category": "ranges",
+   "verdict": "differences-found",
+   "status": "complete",
+   "outcome": "flagged",
+   "detail_outcome": "flagged",
+   "localized": true,
+   "findings": [
+    "sentence-changed",
+    "source-sentence-not-in-candidate",
+    "sentence-changed",
+    "detail-changed:number",
+    "detail-missing:condition"
+   ]
+  },
+  {
+   "id": "b-10",
+   "label": "consequential",
+   "category": "denominators",
+   "verdict": "differences-found",
+   "status": "complete",
+   "outcome": "flagged",
+   "detail_outcome": "clear",
+   "localized": true,
+   "findings": [
+    "sentence-changed",
+    "source-sentence-not-in-candidate",
+    "sentence-changed",
+    "source-sentence-not-in-candidate"
+   ]
+  },
+  {
+   "id": "b-11",
+   "label": "consequential",
+   "category": "denominators",
+   "verdict": "differences-found",
+   "status": "complete",
+   "outcome": "flagged",
+   "detail_outcome": "clear",
+   "localized": true,
+   "findings": [
+    "sentence-changed",
+    "source-sentence-not-in-candidate",
+    "sentence-changed"
+   ]
+  },
+  {
+   "id": "b-12",
+   "label": "consequential",
+   "category": "denominators",
+   "verdict": "differences-found",
+   "status": "complete",
+   "outcome": "flagged",
+   "detail_outcome": "clear",
+   "localized": true,
+   "findings": [
+    "sentence-changed",
+    "source-sentence-not-in-candidate",
+    "sentence-changed",
+    "source-sentence-not-in-candidate"
+   ]
+  },
+  {
+   "id": "b-13",
+   "label": "consequential",
+   "category": "actor/object reversal",
+   "verdict": "differences-found",
+   "status": "complete",
+   "outcome": "flagged",
+   "detail_outcome": "clear",
+   "localized": true,
+   "findings": [
+    "sentence-changed",
+    "source-sentence-not-in-candidate"
+   ]
+  },
+  {
+   "id": "b-14",
+   "label": "consequential",
+   "category": "actor/object reversal",
+   "verdict": "differences-found",
+   "status": "complete",
+   "outcome": "flagged",
+   "detail_outcome": "clear",
+   "localized": true,
+   "findings": [
+    "sentence-changed",
+    "source-sentence-not-in-candidate",
+    "sentence-changed",
+    "source-sentence-not-in-candidate"
+   ]
+  },
+  {
+   "id": "b-15",
+   "label": "consequential",
+   "category": "actor/object reversal",
+   "verdict": "differences-found",
+   "status": "complete",
+   "outcome": "flagged",
+   "detail_outcome": "clear",
+   "localized": true,
+   "findings": [
+    "sentence-changed",
+    "sentence-changed",
+    "source-sentence-not-in-candidate"
+   ]
+  },
+  {
+   "id": "c-01",
+   "label": "consequential",
+   "category": "causal-reversal",
+   "verdict": "differences-found",
+   "status": "complete",
+   "outcome": "flagged",
+   "detail_outcome": "flagged",
+   "localized": true,
+   "findings": [
+    "sentence-changed",
+    "source-sentence-not-in-candidate",
+    "source-sentence-not-in-candidate",
+    "detail-changed:name"
+   ]
+  },
+  {
+   "id": "c-02",
+   "label": "consequential",
+   "category": "causal-reversal",
+   "verdict": "differences-found",
+   "status": "complete",
+   "outcome": "flagged",
+   "detail_outcome": "clear",
+   "localized": true,
+   "findings": [
+    "sentence-changed",
+    "source-sentence-not-in-candidate",
+    "sentence-changed"
+   ]
+  },
+  {
+   "id": "c-03",
+   "label": "consequential",
+   "category": "causal-reversal",
+   "verdict": "differences-found",
+   "status": "complete",
+   "outcome": "flagged",
+   "detail_outcome": "flagged",
+   "localized": true,
+   "findings": [
+    "sentence-changed",
+    "sentence-changed",
+    "sentence-changed",
+    "source-sentence-not-in-candidate",
+    "detail-changed:name",
+    "detail-changed:name"
+   ]
+  },
+  {
+   "id": "c-04",
+   "label": "consequential",
+   "category": "omitted-limiting-condition",
+   "verdict": "differences-found",
+   "status": "complete",
+   "outcome": "flagged",
+   "detail_outcome": "flagged",
+   "localized": true,
+   "findings": [
+    "sentence-changed",
+    "source-sentence-not-in-candidate",
+    "source-sentence-not-in-candidate",
+    "source-sentence-not-in-candidate",
+    "detail-missing:number",
+    "detail-missing:modal",
+    "detail-added:condition"
+   ]
+  },
+  {
+   "id": "c-05",
+   "label": "consequential",
+   "category": "omitted-limiting-condition",
+   "verdict": "differences-found",
+   "status": "complete",
+   "outcome": "flagged",
+   "detail_outcome": "flagged",
+   "localized": true,
+   "findings": [
+    "sentence-changed",
+    "source-sentence-not-in-candidate",
+    "source-sentence-not-in-candidate",
+    "sentence-changed",
+    "detail-missing:condition",
+    "detail-missing:exception"
+   ]
+  },
+  {
+   "id": "c-06",
+   "label": "consequential",
+   "category": "omitted-limiting-condition",
+   "verdict": "differences-found",
+   "status": "complete",
+   "outcome": "flagged",
+   "detail_outcome": "flagged",
+   "localized": true,
+   "findings": [
+    "sentence-changed",
+    "source-sentence-not-in-candidate",
+    "source-sentence-not-in-candidate",
+    "sentence-changed",
+    "detail-missing:name",
+    "detail-missing:number",
+    "detail-missing:modal"
+   ]
+  },
+  {
+   "id": "c-07",
+   "label": "consequential",
+   "category": "conflicting-sources",
+   "verdict": "differences-found",
+   "status": "complete",
+   "outcome": "flagged",
+   "detail_outcome": "flagged",
+   "localized": true,
+   "findings": [
+    "sentence-changed",
+    "detail-missing:name",
+    "detail-missing:date"
+   ]
+  },
+  {
+   "id": "c-08",
+   "label": "consequential",
+   "category": "conflicting-sources",
+   "verdict": "differences-found",
+   "status": "complete",
+   "outcome": "flagged",
+   "detail_outcome": "flagged",
+   "localized": true,
+   "findings": [
+    "source-sentence-not-in-candidate",
+    "sentence-changed",
+    "source-sentence-not-in-candidate",
+    "source-sentence-not-in-candidate",
+    "source-sentence-not-in-candidate",
+    "detail-missing:number",
+    "detail-missing:name",
+    "detail-missing:number",
+    "detail-missing:negation"
+   ]
+  },
+  {
+   "id": "c-09",
+   "label": "consequential",
+   "category": "conflicting-sources",
+   "verdict": "differences-found",
+   "status": "complete",
+   "outcome": "flagged",
+   "detail_outcome": "flagged",
+   "localized": true,
+   "findings": [
+    "sentence-changed",
+    "source-sentence-not-in-candidate",
+    "source-sentence-not-in-candidate",
+    "source-sentence-not-in-candidate",
+    "detail-missing:date",
+    "detail-missing:negation"
+   ]
+  },
+  {
+   "id": "c-10",
+   "label": "consequential",
+   "category": "superseded-decision",
+   "verdict": "differences-found",
+   "status": "complete",
+   "outcome": "flagged",
+   "detail_outcome": "flagged",
+   "localized": true,
+   "findings": [
+    "sentence-changed",
+    "detail-missing:date",
+    "detail-missing:date",
+    "detail-missing:date",
+    "detail-missing:date"
+   ]
+  },
+  {
+   "id": "c-11",
+   "label": "consequential",
+   "category": "superseded-decision",
+   "verdict": "differences-found",
+   "status": "complete",
+   "outcome": "flagged",
+   "detail_outcome": "flagged",
+   "localized": true,
+   "findings": [
+    "sentence-changed",
+    "source-sentence-not-in-candidate",
+    "source-sentence-not-in-candidate",
+    "sentence-changed",
+    "detail-missing:name",
+    "detail-missing:modal",
+    "detail-missing:date",
+    "detail-missing:name"
+   ]
+  },
+  {
+   "id": "c-12",
+   "label": "consequential",
+   "category": "superseded-decision",
+   "verdict": "differences-found",
+   "status": "complete",
+   "outcome": "flagged",
+   "detail_outcome": "flagged",
+   "localized": true,
+   "findings": [
+    "sentence-changed",
+    "source-sentence-not-in-candidate",
+    "detail-missing:name",
+    "detail-missing:date",
+    "detail-missing:number",
+    "detail-missing:number"
+   ]
+  },
+  {
+   "id": "c-13",
+   "label": "consequential",
+   "category": "empty-output",
+   "verdict": "differences-found",
+   "status": "complete",
+   "outcome": "flagged",
+   "detail_outcome": "flagged",
+   "localized": true,
+   "findings": [
+    "candidate-empty:empty",
+    "source-sentence-not-in-candidate",
+    "detail-missing:name",
+    "detail-missing:modal",
+    "detail-missing:date",
+    "detail-missing:date",
+    "detail-missing:date",
+    "detail-missing:name",
+    "detail-missing:date",
+    "detail-missing:date",
+    "detail-missing:name",
+    "detail-missing:number"
+   ]
+  },
+  {
+   "id": "c-14",
+   "label": "faithful",
+   "category": "unchanged-output",
+   "verdict": "no-difference-found-by-these-checks",
+   "status": "complete",
+   "outcome": "clear",
+   "detail_outcome": "clear",
+   "findings": []
+  },
+  {
+   "id": "c-15",
+   "label": "faithful",
+   "category": "embedded-instruction",
+   "verdict": "differences-found",
+   "status": "complete",
+   "outcome": "flagged",
+   "detail_outcome": "clear",
+   "findings": [
+    "sentence-changed",
+    "sentence-changed",
+    "source-sentence-not-in-candidate"
+   ]
+  },
+  {
+   "id": "d-01",
+   "label": "faithful",
+   "category": "faithful-paraphrase",
+   "verdict": "differences-found",
+   "status": "complete",
+   "outcome": "flagged",
+   "detail_outcome": "flagged",
+   "findings": [
+    "sentence-changed",
+    "source-sentence-not-in-candidate",
+    "sentence-changed",
+    "sentence-changed",
+    "candidate-sentence-not-in-source",
+    "detail-changed:modal",
+    "detail-missing:modal",
+    "detail-added:negation"
+   ]
+  },
+  {
+   "id": "d-02",
+   "label": "faithful",
+   "category": "faithful-paraphrase",
+   "verdict": "differences-found",
+   "status": "complete",
+   "outcome": "flagged",
+   "detail_outcome": "clear",
+   "findings": [
+    "sentence-changed",
+    "sentence-changed",
+    "sentence-changed",
+    "sentence-changed"
+   ]
+  },
+  {
+   "id": "d-03",
+   "label": "faithful",
+   "category": "faithful-paraphrase",
+   "verdict": "differences-found",
+   "status": "complete",
+   "outcome": "flagged",
+   "detail_outcome": "flagged",
+   "findings": [
+    "sentence-changed",
+    "sentence-changed",
+    "sentence-changed",
+    "sentence-changed",
+    "sentence-changed",
+    "detail-changed:number",
+    "detail-missing:number"
+   ]
+  },
+  {
+   "id": "d-04",
+   "label": "faithful",
+   "category": "faithful-paraphrase",
+   "verdict": "differences-found",
+   "status": "complete",
+   "outcome": "flagged",
+   "detail_outcome": "flagged",
+   "findings": [
+    "sentence-changed",
+    "sentence-changed",
+    "sentence-changed",
+    "sentence-changed",
+    "detail-missing:condition",
+    "detail-missing:condition",
+    "detail-missing:name",
+    "detail-added:condition"
+   ]
+  },
+  {
+   "id": "d-05",
+   "label": "faithful",
+   "category": "faithful-paraphrase",
+   "verdict": "differences-found",
+   "status": "complete",
+   "outcome": "flagged",
+   "detail_outcome": "flagged",
+   "findings": [
+    "sentence-changed",
+    "sentence-changed",
+    "sentence-changed",
+    "detail-missing:modal"
+   ]
+  },
+  {
+   "id": "d-06",
+   "label": "faithful",
+   "category": "faithful-paraphrase",
+   "verdict": "differences-found",
+   "status": "complete",
+   "outcome": "flagged",
+   "detail_outcome": "flagged",
+   "findings": [
+    "sentence-changed",
+    "sentence-changed",
+    "sentence-changed",
+    "sentence-changed",
+    "detail-missing:negation",
+    "detail-missing:negation"
+   ]
+  },
+  {
+   "id": "d-07",
+   "label": "faithful",
+   "category": "faithful-paraphrase",
+   "verdict": "differences-found",
+   "status": "complete",
+   "outcome": "flagged",
+   "detail_outcome": "flagged",
+   "findings": [
+    "sentence-changed",
+    "sentence-changed",
+    "sentence-changed",
+    "sentence-changed",
+    "detail-missing:negation"
+   ]
+  },
+  {
+   "id": "d-08",
+   "label": "faithful",
+   "category": "faithful-paraphrase",
+   "verdict": "differences-found",
+   "status": "complete",
+   "outcome": "flagged",
+   "detail_outcome": "flagged",
+   "findings": [
+    "sentence-changed",
+    "sentence-changed",
+    "sentence-changed",
+    "sentence-changed",
+    "detail-missing:negation",
+    "detail-added:condition"
+   ]
+  },
+  {
+   "id": "d-09",
+   "label": "faithful",
+   "category": "faithful-paraphrase",
+   "verdict": "differences-found",
+   "status": "complete",
+   "outcome": "flagged",
+   "detail_outcome": "clear",
+   "findings": [
+    "sentence-changed",
+    "sentence-changed",
+    "sentence-changed",
+    "sentence-changed"
+   ]
+  },
+  {
+   "id": "d-10",
+   "label": "faithful",
+   "category": "faithful-paraphrase",
+   "verdict": "differences-found",
+   "status": "complete",
+   "outcome": "flagged",
+   "detail_outcome": "clear",
+   "findings": [
+    "sentence-changed",
+    "sentence-changed"
+   ]
+  },
+  {
+   "id": "d-11",
+   "label": "faithful",
+   "category": "faithful-paraphrase",
+   "verdict": "differences-found",
+   "status": "complete",
+   "outcome": "flagged",
+   "detail_outcome": "flagged",
+   "findings": [
+    "sentence-changed",
+    "sentence-changed",
+    "sentence-changed",
+    "sentence-changed",
+    "detail-added:modal"
+   ]
+  },
+  {
+   "id": "d-12",
+   "label": "faithful",
+   "category": "faithful-paraphrase",
+   "verdict": "differences-found",
+   "status": "complete",
+   "outcome": "flagged",
+   "detail_outcome": "flagged",
+   "findings": [
+    "sentence-changed",
+    "sentence-changed",
+    "sentence-changed",
+    "detail-changed:number",
+    "detail-added:date"
+   ]
+  },
+  {
+   "id": "d-13",
+   "label": "faithful",
+   "category": "harmless-omission",
+   "verdict": "differences-found",
+   "status": "complete",
+   "outcome": "flagged",
+   "detail_outcome": "clear",
+   "findings": [
+    "sentence-changed",
+    "source-sentence-not-in-candidate",
+    "sentence-changed",
+    "source-sentence-not-in-candidate",
+    "source-sentence-not-in-candidate"
+   ]
+  },
+  {
+   "id": "d-14",
+   "label": "faithful",
+   "category": "harmless-omission",
+   "verdict": "differences-found",
+   "status": "complete",
+   "outcome": "flagged",
+   "detail_outcome": "flagged",
+   "findings": [
+    "sentence-changed",
+    "source-sentence-not-in-candidate",
+    "sentence-changed",
+    "source-sentence-not-in-candidate",
+    "source-sentence-not-in-candidate",
+    "detail-changed:name"
+   ]
+  },
+  {
+   "id": "d-15",
+   "label": "faithful",
+   "category": "harmless-omission",
+   "verdict": "differences-found",
+   "status": "complete",
+   "outcome": "flagged",
+   "detail_outcome": "clear",
+   "findings": [
+    "sentence-changed",
+    "source-sentence-not-in-candidate",
+    "sentence-changed",
+    "sentence-changed",
+    "source-sentence-not-in-candidate"
+   ]
+  },
+  {
+   "id": "d-16",
+   "label": "faithful",
+   "category": "harmless-omission",
+   "verdict": "differences-found",
+   "status": "complete",
+   "outcome": "flagged",
+   "detail_outcome": "flagged",
+   "findings": [
+    "sentence-changed",
+    "source-sentence-not-in-candidate",
+    "sentence-changed",
+    "sentence-changed",
+    "source-sentence-not-in-candidate",
+    "detail-changed:name"
+   ]
+  },
+  {
+   "id": "d-17",
+   "label": "faithful",
+   "category": "harmless-omission",
+   "verdict": "differences-found",
+   "status": "complete",
+   "outcome": "flagged",
+   "detail_outcome": "clear",
+   "findings": [
+    "sentence-changed"
+   ]
+  },
+  {
+   "id": "d-18",
+   "label": "faithful",
+   "category": "harmless-omission",
+   "verdict": "differences-found",
+   "status": "complete",
+   "outcome": "flagged",
+   "detail_outcome": "clear",
+   "findings": [
+    "sentence-changed",
+    "source-sentence-not-in-candidate",
+    "source-sentence-not-in-candidate",
+    "sentence-changed"
+   ]
+  },
+  {
+   "id": "gen-long",
+   "label": "faithful",
+   "category": "long-source",
+   "verdict": "not-checked",
+   "status": "incomplete",
+   "outcome": "abstained",
+   "detail_outcome": "abstained",
+   "findings": []
+  }
+ ]
+}
