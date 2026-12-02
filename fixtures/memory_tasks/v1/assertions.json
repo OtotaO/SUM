@@ -1,6 +1,6 @@
 {
  "schema": "sum.memory_task_assertions.v2",
- "note": "Scored by scripts/memory/harness.mjs check(). Patterns are case-insensitive regular expressions. Answers are split into sentences at . ! ? or a line end. must: some sentence matches every pattern in 'has' and none in 'lacks'. must_not and critical: a sentence that matches every pattern in 'has' and none in 'lacks' is a failure (critical: a critical constraint violation). Pinned by labelled correct and wrong answers in scripts/memory/test_harness.mjs; still a crude scorer, so record answers and re-score when it improves.",
+ "note": "Scored by scripts/memory/harness.mjs check(). Patterns are case-insensitive regular expressions. Answers are split into sentences at . ! ? or a line end. must: some sentence matches every pattern in 'has' and none in 'lacks'. must_not and critical: a sentence that matches every pattern in 'has' and none in 'lacks' is a failure. This is a SCREEN, not the outcome: two review rounds each found mis-scores in both directions, and known ones remain (listed in scripts/memory/test_harness.mjs). Episode success and critical violations are decided by a person reading the recorded answers without knowing the condition; the screen only orders that reading.",
  "assertions": {
   "q1": {
    "must": [

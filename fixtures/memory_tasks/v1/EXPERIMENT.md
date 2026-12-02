@@ -15,7 +15,7 @@ a pilot needs more, and more varied, tasks before any conclusion.
 compaction; a rolling summary; retrieval over the stage texts; SUM memory with source recovery. A condition that
 cannot run is reported as unavailable, not dropped.
 
-**Primary outcome.** Episode success (every assertion holds and no critical violation). **Cost:** total input and
+**Primary outcome.** Episode success (every expected point stated, no superseded value given as current, and no critical violation), decided by a person reading the recorded answers without knowing the condition. The harness's regular-expression scorer is a screen that orders that reading; it is not the outcome. **Cost:** total input and
 output tokens per episode, including compaction, retrieval and recovery calls; memory size is reported
 separately and is not the cost. **Non-inferiority margin:** SUM memory's success rate no more than 5 points
 below the best comparison condition, with zero critical violations; with paired task-level results and
@@ -30,8 +30,9 @@ the memory artifact (10 tests: supersession, origin-keyed authority, conflicts r
 decision, atomic changes, reuse of stored evidence, closed fields at every level on import, recovery only through
 the recipient's resolver, refusals) and the harness (3 tests: its sentence-level scorer agrees with 33
 hand-labelled correct and wrong answers, every question is scored, and each stage runs the agent in a fresh empty
-directory that is removed afterwards, with every reply recorded). The scorer is still a set of regular
-expressions: runs record the answers so they can be re-scored or adjudicated by a person. A conflict is between
+directory that is removed afterwards, with every reply recorded). The scorer is a set of regular
+expressions validated only on answers its author wrote, and it still mis-scores three known answers (two missed
+payments, one false alarm; listed in the test file), so a person decides the outcome from the recorded answers. A conflict is between
 two entries; a third view of an entry already in conflict can be recorded only after that conflict is resolved.
 These test the harness, not any agent; no agent was run, and no mock model stands in
 for one.

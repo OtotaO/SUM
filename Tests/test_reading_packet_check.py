@@ -173,6 +173,22 @@ def _edit(fn):
     return make
 
 
+def _set_text(p, text, shift):
+    """Replace the packet's text, hash it as the exporter does (lone surrogates as U+FFFD), and move every span."""
+    p["source"]["text"] = text
+    clean = text.encode("utf-16-le", "surrogatepass").decode("utf-16-le", "replace")
+    p["source"]["text_sha256"] = "sha256-" + hashlib.sha256(clean.encode("utf-8")).hexdigest()
+    for q in p["distillation"]["passages"]:
+        q[0] += shift
+        q[1] += shift
+    for t in p["distillation"].get("tags", []):
+        t["start"] += shift
+        t["end"] += shift
+    for c in p["reader"]["choices"]:
+        c["start"] += shift
+        c["end"] += shift
+
+
 # Each case is one edit to the committed packet; both runtimes must give the same outcome and code.
 AGREEMENT = {
     "integral float offsets": (None, _edit(lambda p: p["distillation"]["passages"][1].__setitem__(0, float(p["distillation"]["passages"][1][0])))),
@@ -187,6 +203,8 @@ AGREEMENT = {
     "invalid UTF-8 byte": ("malformed", lambda: FIXTURE.read_bytes().replace(b"Lease notice", b"Lease \xffnotice", 1)),
     "NaN": ("malformed", lambda: FIXTURE.read_bytes().replace(b'"ranked_count": ', b'"ranked_count": NaN, "x": ', 1)),
     "200,000-deep nesting": ("malformed", lambda: b"[" * 200_000 + b"]" * 200_000),
+    "lone surrogate in the text": ("malformed_text", _edit(lambda p: _set_text(p, p["source"]["text"] + "\ud800", 0))),
+    "passage start inside a surrogate pair": ("span_invalid", _edit(lambda p: (_set_text(p, "\U0001F600" + p["source"]["text"], 2), p["distillation"]["passages"][0].__setitem__(0, 1)))),
     # found by the re-review
     "representation step id as a list": ("malformed", _edit(lambda p: p["source"]["representation"][0].__setitem__("id", [p["source"]["representation"][0]["id"]]))),
     "representation step id as an object": ("malformed", _edit(lambda p: p["source"]["representation"][0].__setitem__("id", {}))),

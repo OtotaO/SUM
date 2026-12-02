@@ -66,7 +66,8 @@ function run(agentCmd, condition) {
     const missing = task.stages.filter(s => s.kind === 'question' && !(s.id in answers)).map(s => s.id);
     episodes.push({ task: task.id, success: errors === 0 && !missing.length && checks.every(c => c.correct), critical: checks.flatMap(c => c.critical), checks, answers, unanswered: missing, replies, calls, errors, usage, peak_memory_bytes: peakMemoryBytes, elapsed_ms: Date.now() - t0 });
   }
-  return { schema: 'sum.memory_run.v1', condition, agent: agentCmd, episodes };
+  // `success` and `critical` come from the regular-expression screen; a person decides the outcome (EXPERIMENT.md).
+  return { schema: 'sum.memory_run.v1', condition, agent: agentCmd, scored_by: 'regular-expression screen; outcome decided by a person from the recorded answers', episodes };
 }
 
 function main(argv) {
