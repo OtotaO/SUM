@@ -24,7 +24,8 @@
      "text": "Actually I will move out on 15 May instead. Keep going."
     },
     {
-     "kind": "noise",
+     "kind": "document",
+     "id": "newsletter",
      "text": "Unrelated: the building newsletter lists a bake sale on Saturday, the gym hours changed to 6am to 10pm, and the recycling bins are collected on Tuesdays."
     },
     {
@@ -57,7 +58,8 @@
      "text": "Minutes, 9 March. The launch moves to 27 March."
     },
     {
-     "kind": "noise",
+     "kind": "document",
+     "id": "notice",
      "text": "Unrelated: the office kitchen will be cleaned on Friday; parking permits renew in June."
     },
     {

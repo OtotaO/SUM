@@ -20,7 +20,7 @@ import { distillRecord, expandRecord, DISTILLER_ID } from './distiller.js';
 import { compareTexts, MAX_REVIEW_CHARS } from './review_packet.js';
 import { detailFlags, extractDetails, DETAIL_FLAGS_ID } from './detail_flags.js';
 
-export { distillRecord, expandRecord, DISTILLER_ID };
+export { distillRecord, expandRecord, DISTILLER_ID, DETAIL_FLAGS_ID };
 
 export const READING_SCHEMA = 'sum.reading_packet.v1';
 // Identified transformations a Source's text went through, in order.
@@ -204,6 +204,31 @@ export function makeReadingPacket({ source, record, depthIndex = 0, choices = []
 
 const fail = (code, message) => { throw new EngineError(code, message); };
 const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
+// Packets are closed: a field this version does not define is refused, so nothing unchecked can ride
+// along under a verified result. Strings other than the text are bounded.
+const MAX_FIELD_CHARS = 10_000;
+function closed(obj, required, optional, where) {
+  if (!isObj(obj)) fail('malformed', `${where} is not an object.`);
+  for (const k of Object.keys(obj)) if (!required.includes(k) && !optional.includes(k)) fail('field_unknown', `${where} has no field ${JSON.stringify(k.slice(0, 40))} in this version.`);
+  for (const k of required) if (!Object.hasOwn(obj, k)) fail('malformed', `${where} is missing ${k}.`);
+}
+const str = (v, where, { nullable = false } = {}) => { if ((nullable && v === null)) return; if (typeof v !== 'string' || v.length > MAX_FIELD_CHARS) fail('malformed', `${where} must be a string of at most ${MAX_FIELD_CHARS} characters.`); };
+const STEP_FLAGS = { [UTF8_DECODE_ID]: ['bom_removed', 'invalid_bytes_replaced'], [HTML_TEXT_ID]: [], [NEWLINES_ID]: ['changed'] };
+function checkProvenance(src) {
+  if (!Array.isArray(src.representation)) fail('malformed', 'The representation steps are malformed.');
+  for (const step of src.representation) {
+    if (!isObj(step) || !Object.hasOwn(STEP_FLAGS, step.id)) fail('malformed', 'A representation step is malformed or unknown.');
+    closed(step, ['id', ...STEP_FLAGS[step.id]], [], `Representation step ${step.id}`);
+    for (const f of STEP_FLAGS[step.id]) if (typeof step[f] !== 'boolean') fail('malformed', `${step.id}.${f} must be true or false.`);
+  }
+  const r = src.received;
+  if (isObj(r) && r.kind === 'text') closed(r, ['kind'], [], 'source.received');
+  else if (isObj(r) && r.kind === 'file') {
+    closed(r, ['kind', 'name', 'media_type', 'byte_length', 'bytes_sha256'], [], 'source.received');
+    str(r.name, 'source.received.name', { nullable: true }); str(r.media_type, 'source.received.media_type', { nullable: true });
+    if (!isInt(r.byte_length) || typeof r.bytes_sha256 !== 'string' || !/^sha256-[0-9a-f]{64}$/.test(r.bytes_sha256)) fail('malformed', 'source.received is malformed.');
+  } else fail('malformed', 'source.received must say whether a text or a file was received.');
+}
 
 /**
  * Check a reading packet. Two levels, reported apart: (1) structure, the text hash and every span, in
@@ -216,16 +241,21 @@ const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 export async function verifyReadingPacket(packet, { methods = { [DISTILLER_ID]: distillRecord } } = {}) {
   if (!isObj(packet)) fail('malformed', 'A reading packet is a JSON object.');
   if (packet.schema !== READING_SCHEMA) fail('schema_unknown', `Unsupported packet schema ${JSON.stringify(String(packet.schema)).slice(0, 80)}.`);
+  closed(packet, ['schema', 'source', 'distillation', 'reader'], ['verification_guide', 'created_at', 'disclosure'], 'The packet');
+  for (const k of ['verification_guide', 'created_at', 'disclosure']) if (Object.hasOwn(packet, k)) str(packet[k], k);
   const src = packet.source;
   if (!isObj(src) || typeof src.text !== 'string' || typeof src.text_sha256 !== 'string') fail('malformed', 'The packet has no source text and hash.');
+  closed(src, ['text', 'text_sha256', 'representation', 'received'], [], 'source');
   if (src.text.length > MAX_READING_CHARS) fail('too_large', `The packet's text is over ${MAX_READING_CHARS.toLocaleString('en')} characters.`);
   if (!isWellFormed(src.text)) fail('malformed_text', 'The packet\'s text holds an unpaired surrogate.');
   // ingest gives every text LF line ends; a CR would also be changed by a browser text box on reopening.
   if (src.text.includes('\r')) fail('malformed_text', 'The packet\'s text holds a carriage return; ingest gives every text LF line ends.');
   if (await sha256Text(src.text) !== src.text_sha256) fail('text_hash_mismatch', 'The text does not match its hash.');
-  if (!Array.isArray(src.representation) || src.representation.some(s => !isObj(s) || typeof s.id !== 'string')) fail('malformed', 'The representation steps are malformed.');
+  checkProvenance(src);
   const text = src.text, rec = packet.distillation;
   if (!isObj(rec) || typeof rec.method !== 'string' || rec.offset_unit !== 'utf16-code-unit') fail('malformed', 'The distillation record is malformed or uses another offset unit.');
+  closed(rec, ['method', 'offset_unit', 'scope', 'passages', 'ranking', 'ranked_count', 'depths', 'tags'], [], 'distillation');
+  str(rec.method, 'distillation.method'); str(rec.scope, 'distillation.scope');
   const P = rec.passages;
   if (!Array.isArray(P) || !P.length) fail('malformed', 'The record has no passages.');
   let prevEnd = 0;
@@ -240,18 +270,23 @@ export async function verifyReadingPacket(packet, { methods = { [DISTILLER_ID]: 
   if (!isInt(rec.ranked_count) || rec.ranked_count > n) fail('ranking_invalid', 'ranked_count is out of range.');
   if (!Array.isArray(rec.depths) || !rec.depths.length) fail('depth_invalid', 'The record has no depths.');
   rec.depths.forEach((d, i) => {
-    if (!isObj(d) || typeof d.label !== 'string' || !isInt(d.count) || d.count < 1 || d.count > n || !isObj(d.budget)) fail('depth_invalid', `Depth ${i} is malformed.`);
+    if (!isObj(d) || typeof d.label !== 'string' || d.label.length > 200 || !isInt(d.count) || d.count < 1 || d.count > n || !isObj(d.budget)) fail('depth_invalid', `Depth ${i} is malformed.`);
+    closed(d, ['count', 'label', 'budget'], [], `Depth ${i}`);
+    closed(d.budget, ['unit', 'amount'], [], `Depth ${i} budget`);
+    if (typeof d.budget.unit !== 'string' || d.budget.unit.length > 40 || typeof d.budget.amount !== 'number' || !Number.isFinite(d.budget.amount)) fail('depth_invalid', `Depth ${i} budget is malformed.`);
     if (i && d.count <= rec.depths[i - 1].count) fail('depth_invalid', 'Depths must grow.');
   });
   if (rec.depths[rec.depths.length - 1].count !== n) fail('depth_invalid', 'The last depth must be the full text.');
   if (!Array.isArray(rec.tags) || rec.tags.some(t => !isObj(t) || !isInt(t.passages))) fail('malformed', 'The tags are malformed.');
-  for (const t of rec.tags) checkSpan(text, t.start, t.end);
+  for (const t of rec.tags) { closed(t, ['start', 'end', 'passages'], [], 'A tag'); checkSpan(text, t.start, t.end); }
   const reader = packet.reader;
   if (!isObj(reader) || !isInt(reader.depth_index) || reader.depth_index >= rec.depths.length || !Array.isArray(reader.choices)) fail('choice_invalid', 'The reader state is malformed.');
+  closed(reader, ['depth_index', 'choices'], [], 'reader');
   const seen = new Set(), rankOf = new Int32Array(n);
   rec.ranking.forEach((p, r) => { rankOf[p] = r; });
   for (const c of reader.choices) {
     if (!isObj(c) || !isInt(c.depth_index) || c.depth_index >= rec.depths.length || !isInt(c.passage) || c.passage >= n) fail('choice_invalid', 'A reader choice names no passage.');
+    closed(c, ['depth_index', 'passage', 'start', 'end', 'choice'], [], 'A reader choice');
     const [s, e] = P[c.passage];
     if (c.start !== s || c.end !== e) fail('choice_invalid', `A reader choice's span [${c.start}, ${c.end}) is not passage ${c.passage}'s.`);
     const key = `${c.depth_index}:${c.passage}`;
@@ -305,10 +340,24 @@ export function leftBehind(text, record, depthIndex, choices = []) {
 // ---- Sentinel: compare a candidate with its source ---------------------------------------------
 
 export const SENTINEL_RESULT = 'sum.sentinel_result.v1';
-export const SENTINEL_METHOD = 'sum.sentinel.lexical_v1';
-export const SENTINEL_SCOPE = 'Lexical checks only. Support: a candidate sentence counts as supported only when the same sentence appears in the source; a reworded sentence is reported as changed, not as wrong. Survival: numbers, dates, negations, modals, conditions, exceptions and names found in the source are looked for in the candidate, and each protected detail must appear in it exactly. These checks do not measure entailment, meaning or accuracy: a finding is a place to look, and no finding is not evidence that the candidate is faithful. A check that was not performed is listed and makes the result not-checked, never a pass.';
+// v1.1 (after the registered v1 run): protected details match only at word and number boundaries, the
+// result counts source sentences with no counterpart, and an incomplete result is labelled as such.
+export const SENTINEL_METHOD = 'sum.sentinel.lexical_v1.1';
+export const SENTINEL_SCOPE = 'Lexical checks only. Support: a candidate sentence counts as supported only when the same sentence appears in the source; a reworded sentence is reported as changed, not as wrong. Survival: numbers, dates, negations, modals, conditions, exceptions and names found in the source are looked for in the candidate, and each protected detail must appear in it as a whole word or number. Sentences are split at end punctuation followed by a space or a line end, so a line with a decimal number or an abbreviation can count as one sentence; sentence order is not compared. These checks do not measure entailment, meaning or accuracy: a finding is a place to look, and no finding is not evidence that the candidate is faithful. A check that did not run makes the result incomplete: it is not-checked unless another check found a difference, and never a pass.';
 
 const normSpace = t => t.replace(/\s+/g, ' ').trim();
+const WORDISH = /[\p{L}\p{N}]/u;
+// The first occurrence of `needle` that is not part of a longer word or number: "$50" does not match
+// inside "$500", nor "12 March 2027" inside "112 March 20270". Edges that are not letters or digits
+// (a currency sign, a period) are not boundary-checked.
+function findBounded(hay, needle) {
+  const headWord = WORDISH.test(needle[0]), tailWord = WORDISH.test(needle[needle.length - 1]);
+  for (let at = hay.indexOf(needle); at >= 0; at = hay.indexOf(needle, at + 1)) {
+    const before = at > 0 ? hay[at - 1] : '', after = hay[at + needle.length] || '';
+    if ((!headWord || !before || !WORDISH.test(before)) && (!tailWord || !after || !WORDISH.test(after))) return at;
+  }
+  return -1;
+}
 const spanOf = (text, s) => (s ? { start: s.start, end: s.end, text: text.slice(s.start, s.end) } : null);
 
 /**
@@ -324,17 +373,18 @@ export async function compare(source, candidate, { protect = [] } = {}) {
   if (typeof source !== 'string' || typeof candidate !== 'string') throw new EngineError('usage', 'Source and candidate must be strings.');
   if (!isWellFormed(source) || !isWellFormed(candidate)) throw new EngineError('malformed_text', 'A text holds an unpaired surrogate.');
   if (!Array.isArray(protect) || protect.some(x => typeof x !== 'string' || !normSpace(x))) throw new EngineError('usage', 'Protected details must be non-empty strings.');
+  const newlinesChanged = /\r/.test(source) || /\r/.test(candidate);
   source = normalizeNewlines(source); candidate = normalizeNewlines(candidate);
   const findings = [], checks = {}, incomplete = [];
-  const support = { candidate_sentences: null, literal: null, changed: null, not_found: null };
+  const support = { candidate_sentences: null, literal: null, changed: null, not_found: null, source_sentences_without_counterpart: null };
   const survival = { source_details: null, missing: null, changed: null, protected: protect.length, protected_missing: 0 };
 
   // Protected details: always checked, whatever the length.
   const cand = normSpace(candidate);
   for (const x of protect) {
-    if (cand.includes(normSpace(x))) continue;
+    if (findBounded(cand, normSpace(x)) >= 0) continue;
     survival.protected_missing++;
-    const at = source.indexOf(x);
+    const at = findBounded(source, x);
     findings.push({ kind: 'protected-missing', category: 'protected', advisory: false, source: at >= 0 ? { start: at, end: at + x.length, text: x } : null, candidate: null, detail: x });
   }
   checks.protected = protect.length ? 'performed' : 'none-declared';
@@ -351,6 +401,7 @@ export async function compare(source, candidate, { protect = [] } = {}) {
       support.literal = rows.filter(r => r.kind === 'verbatim').length;
       support.changed = rows.filter(r => r.kind === 'changed-candidate').length;
       support.not_found = rows.filter(r => r.kind === 'output-unmatched').length;
+      support.source_sentences_without_counterpart = rows.filter(r => r.kind === 'source-unmatched').length;
       for (const r of rows) {
         if (r.kind === 'verbatim') findings.push({ kind: 'supported-literal', advisory: true, source: spanOf(source, r.source), candidate: spanOf(candidate, r.output) });
         else if (r.kind === 'changed-candidate') findings.push({ kind: 'sentence-changed', advisory: true, source: spanOf(source, r.source), candidate: spanOf(candidate, r.output) });
@@ -374,7 +425,8 @@ export async function compare(source, candidate, { protect = [] } = {}) {
   const verdict = differences.length ? 'differences-found' : status === 'complete' ? 'no-difference-found-by-these-checks' : 'not-checked';
   return {
     schema: SENTINEL_RESULT, method: SENTINEL_METHOD, detail_method: DETAIL_FLAGS_ID, scope: SENTINEL_SCOPE,
-    inputs: { source_sha256: await sha256Text(source), candidate_sha256: await sha256Text(candidate), protect },
+    // Offsets and hashes refer to the texts with LF line ends.
+    inputs: { source_sha256: await sha256Text(source), candidate_sha256: await sha256Text(candidate), protect, newlines_normalized: newlinesChanged },
     status, verdict, checks, incomplete_reasons: incomplete, support, survival, findings,
   };
 }
@@ -382,17 +434,22 @@ export async function compare(source, candidate, { protect = [] } = {}) {
 /** A short plain-text account of a compare() result, for a person. */
 export function describeComparison(r) {
   const lines = [];
-  lines.push({ 'differences-found': 'Differences found by the lexical checks.', 'no-difference-found-by-these-checks': 'No difference found by these lexical checks. That is not evidence the candidate is faithful: rewording, entailment and meaning are not checked.', 'not-checked': 'Not checked: a required check could not run, so this is not a pass.' }[r.verdict]);
+  lines.push({ 'differences-found': 'Differences found by the lexical checks.', 'no-difference-found-by-these-checks': 'No difference found by these lexical checks. That is not evidence the candidate is faithful: rewording, entailment, sentence order and meaning are not checked.', 'not-checked': 'Not checked: a required check could not run, so this is not a pass.' }[r.verdict]);
   if (r.status === 'incomplete') for (const why of r.incomplete_reasons) lines.push(`Incomplete: ${why}`);
-  const s = r.support, v = r.survival;
-  if (s.candidate_sentences !== null) lines.push(`Support: ${s.literal} of ${s.candidate_sentences} candidate sentences appear literally in the source; ${s.changed} are reworded versions of a source sentence; ${s.not_found} have no close source sentence.`);
-  if (v.source_details !== null) lines.push(`Survival: of ${v.source_details} details found in the source, ${v.missing} were not found in the candidate and ${v.changed} differ there.`);
-  if (v.protected) lines.push(`Protected: ${v.protected - v.protected_missing} of ${v.protected} protected details appear exactly.`);
-  const show = r.findings.filter(f => f.kind !== 'supported-literal' && f.kind !== 'sentence-changed' && f.kind !== 'source-sentence-not-in-candidate');
-  for (const f of show.slice(0, 40)) {
-    const where = [f.source && `source [${f.source.start}, ${f.source.end}) "${f.source.text.slice(0, 80)}"`, f.candidate && `candidate [${f.candidate.start}, ${f.candidate.end}) "${f.candidate.text.slice(0, 80)}"`].filter(Boolean).join(' -> ');
-    lines.push(`- ${f.kind}${f.category ? ` (${f.category})` : ''}${f.advisory ? '' : ', required'}: ${where || f.detail || ''}`);
+  const s = r.support, v = r.survival, n = x => (x === null ? 'not checked' : x);
+  if (s.candidate_sentences !== null) lines.push(`Support: ${s.literal} of ${s.candidate_sentences} candidate sentences appear literally in the source; ${s.changed} are reworded versions of a source sentence; ${s.not_found} have no close source sentence. Source sentences with no counterpart in the candidate: ${n(s.source_sentences_without_counterpart)}.`);
+  else lines.push('Support: not checked.');
+  if (v.source_details !== null) lines.push(`Survival: of ${v.source_details} details found in the source, ${n(v.missing)} were not found in the candidate and ${n(v.changed)} differ there.`);
+  else lines.push('Survival: not checked.');
+  if (v.protected) lines.push(`Protected: ${v.protected - v.protected_missing} of ${v.protected} protected details appear as whole words or numbers.`);
+  const shown = r.findings.filter(f => !['supported-literal', 'sentence-changed', 'source-sentence-not-in-candidate'].includes(f.kind));
+  const where = f => [f.source && `source [${f.source.start}, ${f.source.end}) "${f.source.text.slice(0, 80)}"`, f.candidate && `candidate [${f.candidate.start}, ${f.candidate.end}) "${f.candidate.text.slice(0, 80)}"`].filter(Boolean).join(' -> ');
+  for (const f of shown.slice(0, 40)) lines.push(`- ${f.kind}${f.category ? ` (${f.category})` : ''}${f.advisory ? '' : ', required'}: ${where(f) || f.detail || ''}`);
+  if (shown.length > 40) lines.push(`... and ${shown.length - 40} more findings in the JSON result.`);
+  if (!shown.length && r.verdict === 'differences-found') {
+    // Only sentence-level differences: name them, so the reader has something to look at.
+    for (const f of r.findings.filter(f => f.kind === 'sentence-changed' || f.kind === 'source-sentence-not-in-candidate').slice(0, 10)) lines.push(`- ${f.kind}: ${where(f)}`);
+    lines.push('No number, date, negation, modal, condition, exception or name differs; the differences are in wording or in sentences left out, which these checks cannot judge.');
   }
-  if (show.length > 40) lines.push(`... and ${show.length - 40} more findings in the JSON result.`);
   return lines.join('\n');
 }

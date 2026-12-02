@@ -197,7 +197,7 @@ test('verifying a long packet is linear: 2 MB and about 40,000 passages check in
   const ms = performance.now() - t0;
   assert.equal(r.spans, 'resolved');
   assert.ok(packet.distillation.passages.length > 30000);
-  // The quadratic version took about 80 s here; the linear one takes well under a second.
+  // The quadratic version took about 130 s here (2 million characters); the linear one takes well under a second.
   assert.ok(ms < 15000, `span-level verification took ${Math.round(ms)} ms`);
 });
 
@@ -208,7 +208,7 @@ test('compare: an unchanged candidate is no difference found, never "faithful"; 
   const same = await compare(src, src);
   assert.equal(same.verdict, 'no-difference-found-by-these-checks');
   assert.equal(same.status, 'complete');
-  assert.deepEqual(same.support, { candidate_sentences: 2, literal: 2, changed: 0, not_found: 0 });
+  assert.deepEqual(same.support, { candidate_sentences: 2, literal: 2, changed: 0, not_found: 0, source_sentences_without_counterpart: 0 });
   assert.doesNotMatch(describeComparison(same), /faithful\./);
   assert.match(describeComparison(same), /not evidence the candidate is faithful/);
   const changed = await compare(src, 'The tenant may pay $1,200 by 5 March. Pets are allowed.');
@@ -263,4 +263,25 @@ test('leftBehind: the lease summary leaves out the correction, and says which de
   // Keeping it with a reader choice removes it from the list.
   const after = leftBehind(lease, rec, 0, [{ depth_index: 0, passage: corr.index, start: corr.start, end: corr.end, choice: 'add' }]);
   assert.ok(!after.passages.some(p => p.index === corr.index));
+});
+
+test('compare: a protected detail must appear as a whole word or number, not inside a longer one', async () => {
+  const src = 'The fee is $50 from 12 March 2027.';
+  for (const [cand, missing] of [['The fee is $500 from 112 March 20270.', 2], ['The fee is $50 from 12 March 2027.', 0], ['Fee: US$50, from 12 March 2027.', 0]]) {
+    const r = await compare(src, cand, { protect: ['$50', '12 March 2027'] });
+    assert.equal(r.survival.protected_missing, missing, cand);
+  }
+  const r = await compare('Pay 1250 now. Pay 50 later.', 'Pay later.', { protect: ['50'] });
+  const f = r.findings.find(x => x.kind === 'protected-missing');
+  assert.deepEqual([f.source.start, f.source.end], [18, 20], 'the span is the whole number, not the 50 inside 1250');
+});
+
+test('compare: when only sentences differ, the account names them and says the detail checks found nothing', async () => {
+  const r = await compare('The cat sat on the mat. The tenant keeps the flat clean. Birds sing in the garden.', 'The cat sat on the mat.');
+  assert.equal(r.verdict, 'differences-found');
+  assert.equal(r.support.source_sentences_without_counterpart, 2);
+  const text = describeComparison(r);
+  assert.match(text, /Source sentences with no counterpart in the candidate: 2\./);
+  assert.match(text, /source-sentence-not-in-candidate: source \[24, 56\)/);
+  assert.match(text, /cannot judge/);
 });

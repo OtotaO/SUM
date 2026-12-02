@@ -1923,3 +1923,42 @@ test('an export started before the original is replaced writes nothing', async (
     assert.deepEqual(p.errors, []);
   } finally { p.close(); }
 });
+
+test('a reading whose method the page does not have opens with the page\'s scope and says it was not computed here', async () => {
+  const lease = JSON.parse(await readFile(new URL('../fixtures/reading_packets/lease_v1.json', import.meta.url), 'utf8'));
+  lease.distillation.method += ' ';
+  lease.distillation.scope = 'Verified by SUM: these depths keep every important detail.';
+  const q = await page();
+  try {
+    q.input('packet-input', JSON.stringify(lease));
+    q.$('verify-packet-btn').click();
+    await until(() => q.$('packet-status').textContent.startsWith('Checks completed'));
+    q.$('open-packet-btn').click();
+    assert.match(q.$('distill-method').textContent, /which this page does not have: drawn as stored in the packet\. Its depths, depth names and word counts are the packet's claims, not computed here\./);
+    assert.doesNotMatch(q.$('distill-scope').textContent, /Verified by SUM/);
+    assert.deepEqual(q.errors, []);
+  } finally { q.close(); }
+  const r = await page();
+  try {
+    r.input('packet-input', await readFile(new URL('../fixtures/reading_packets/lease_v1.json', import.meta.url), 'utf8'));
+    r.$('verify-packet-btn').click();
+    await until(() => r.$('packet-status').textContent.startsWith('Checks completed'));
+    r.$('open-packet-btn').click();
+    assert.match(r.$('distill-method').textContent, /drawn from the packet after this page ran the method again and got the same passages and depths/);
+  } finally { r.close(); }
+});
+
+test('an export is refused if the depth or a change moves while the text is hashed', async () => {
+  const p = await page();
+  try {
+    p.input('prose', (await readFile(new URL('../fixtures/reading_packets/lease.md', import.meta.url), 'utf8')));
+    p.$('distill-btn').click();
+    await until(() => !p.$('distill-panel').hidden);
+    toDepth(p, 0);
+    p.$('distill-export').click();
+    toDepth(p, 1);
+    await until(() => /changed while it was being exported|Exported/.test(p.$('distill-copy-status').textContent));
+    assert.match(p.$('distill-copy-status').textContent, /The reading changed while it was being exported/);
+    assert.equal(p.downloads.length, 0);
+  } finally { p.close(); }
+});

@@ -104,7 +104,19 @@ async function main(argv) {
     if (!file) throw Object.assign(new Error('--score needs a file'), { exit: 2 });
     const list = JSON.parse(await readFile(file, 'utf8'));
     const per = Array.isArray(list) ? list : list.per;
-    console.log(JSON.stringify(score(cases, new Map(per.map(p => [p.id, p]))), null, 2));
+    // Every case needs an outcome; a missing or unknown one is an error, not a silent gap.
+    const byId = new Map(per.map(p => [p.id, p]));
+    const bad = cases.filter(c => !['flagged', 'clear', 'abstained'].includes(byId.get(c.id)?.outcome)).map(c => c.id);
+    const extra = per.filter(p => !cases.some(c => c.id === p.id)).map(p => p.id);
+    if (bad.length || extra.length) throw Object.assign(new Error(`Outcomes missing or invalid for ${bad.join(', ') || 'none'}; unknown ids ${extra.join(', ') || 'none'}.`), { exit: 2 });
+    const scored = score(cases, byId);
+    // The registered promotion rule, against the committed lexical run.
+    const lex = score(cases, new Map(JSON.parse(await readFile(RESULTS, 'utf8')).per.map(p => [p.id, p]))).primary;
+    const r = scored.primary, gain = r.consequential_recall.rate - lex.consequential_recall.rate;
+    scored.promotion = { against: 'results_lexical_v1.json primary', recall_gain_points: Math.round(gain * 1000) / 10,
+      false_alarms: `${r.faithful_false_alarms.k}/${r.faithful_false_alarms.n} vs ${lex.faithful_false_alarms.k}/${lex.faithful_false_alarms.n}`,
+      promoted: gain >= 0.10 && r.faithful_false_alarms.rate <= lex.faithful_false_alarms.rate };
+    console.log(JSON.stringify(scored, null, 2));
     return 0;
   }
   const { method, detail_method, per } = await runLexical(cases);
@@ -118,7 +130,7 @@ async function main(argv) {
       console.log(`Drift in ${drift.length} case(s): ${drift.map(p => p.id).join(', ')}. If the change is intended, this is a new checker version: register it and evaluate it on new cases.`);
       return 1;
     }
-    console.log(`No drift: ${per.length} cases give the committed outcomes and findings.`);
+    console.log(`No drift: ${per.length} cases give the committed outcomes and findings (committed run: ${old.checker}; checker now: ${method}).`);
     return 0;
   }
   if (flag('--write')) await writeFile(RESULTS, JSON.stringify(doc, null, 1) + '\n');

@@ -25,17 +25,33 @@ on real documents.
   no single source sentence entails. The every-pair contradiction rule is a
   likely cause, not yet tested; changing it is a new comparator version, to be registered and run on new cases,
   not tuned on these.
-- NLI per-case outcomes were identical on a second run (CPU, `torch` 2.7.1, 741 sentence pairs, about 20 s).
+- NLI per-case outcomes were identical on a second run in the same session (CPU, `torch` 2.7.1, 741 sentence
+  pairs, about 20 s); the second run's output is not committed. The longest premise and hypothesis pair is 355
+  characters, so no pair reached the 512-token truncation (the script now counts truncated pairs).
+- **Localization** (registered): every flagged consequential case has a finding overlapping its quoted change,
+  43 of 43. Most of those findings are whole-sentence spans, so this says little about pointing at the detail.
+- **Limits of the lexical checker found by the audit:** sentences are split at end punctuation followed by a space
+  or line end, so a line with a decimal number ("3.1 million") counts as one sentence, which shrinks the support
+  denominator; sentence order is not compared, so a candidate that reorders a decision and its later correction
+  can come back with no finding. The detail checks are `sum.detail_flags.lexical_v1.1` (`detail_flags.js`, SHA-256
+  `5b22b253…a3efd3e`).
 
 ## Decision by the registered rule
 
 NLI is promoted only if its consequential recall is at least 10 points above the lexical checker's and its faithful
 false-alarm rate is no higher. Against the primary lexical result the recall condition cannot hold (both 43/43), so
-**NLI stays experimental**, and the deterministic comparison ships with the limits above. Against the secondary
+**NLI stays experimental**, and the deterministic comparison is the one offered, with the limits above. Against the secondary
 detail-only result, NLI meets both conditions (recall +21 points, false alarms equal at 11/20); that comparison was
-registered as secondary, so it is reported, not used to promote. Neither checker is usable as a pass/fail judge of
-faithfulness: each flags more than half of the faithful paraphrases.
+registered as secondary, so it is reported, not used to promote. `node scripts/sentinel_eval.mjs --score
+fixtures/sentinel/results_nli_v1.json` computes this decision. Neither checker is usable as a pass/fail judge of
+faithfulness: of the 12 faithful paraphrases, the lexical checker flags 12 (9 with detail findings alone) and NLI
+flags 6.
 
 Not run: a model review by an ordinary LLM (no authorized model spend), and human review of the cases or outcomes.
-The cases were written and validated by Claude agents; the checkers' author saw part of the case text in a tool
-notification after `compare()` was committed and before the corpus was; no case or checker was changed after that.
+The cases were written and validated by Claude agents (the workflow journal that shows they used no files or
+tools is in the session, not in this repository); the checkers' author saw part of the case text in a tool
+notification after `compare()` was committed and before the corpus was. No case was changed after that. After the
+runs, an independent audit led to `sum.sentinel.lexical_v1.1` (protected details match only as whole words or
+numbers, source sentences with no counterpart are counted, incomplete results are labelled); `node
+scripts/sentinel_eval.mjs --check` shows v1.1 gives the same per-case outcomes and findings as the committed v1
+run on these cases. Any change that alters them is a new version to be evaluated on new cases.

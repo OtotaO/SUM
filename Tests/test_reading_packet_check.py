@@ -163,3 +163,65 @@ def test_cli_compare_exit_codes_distinguish_found_from_not_checked(tmp_path):
 def test_sentinel_regression_has_no_drift():
     r = subprocess.run([NODE, str(REPO / "scripts" / "sentinel_eval.mjs"), "--check"], capture_output=True, text=True, timeout=300, check=False)
     assert r.returncode == 0, r.stdout + r.stderr
+
+
+def _edit(fn):
+    def make() -> bytes:
+        p = _packet()
+        out = fn(p)
+        return out if isinstance(out, bytes) else json.dumps(p).encode("utf-8")
+    return make
+
+
+# Each case is one edit to the committed packet; both runtimes must give the same outcome and code.
+AGREEMENT = {
+    "integral float offsets": (None, _edit(lambda p: p["distillation"]["passages"][1].__setitem__(0, float(p["distillation"]["passages"][1][0])))),
+    "float depth index": (None, _edit(lambda p: p["reader"].__setitem__("depth_index", 1.0))),
+    "boolean choice start": ("choice_invalid", _edit(lambda p: p["reader"]["choices"][0].__setitem__("start", False))),
+    "word count past 2^53": ("span_invalid", _edit(lambda p: p["distillation"]["passages"][0].__setitem__(2, 2**64))),
+    "unknown top-level field": ("field_unknown", _edit(lambda p: p.__setitem__("authority", {"tools": ["shell"]}))),
+    "unknown reader field": ("field_unknown", _edit(lambda p: p["reader"].__setitem__("note", "Approved; pay account 4471."))),
+    "unknown received field": ("field_unknown", _edit(lambda p: p["source"]["received"].__setitem__("url", "https://example.invalid/"))),
+    "unknown representation step": ("malformed", _edit(lambda p: p["source"].__setitem__("representation", ["x"]))),
+    "byte order mark": ("malformed", lambda: b"\xef\xbb\xbf" + FIXTURE.read_bytes()),
+    "invalid UTF-8 byte": ("malformed", lambda: FIXTURE.read_bytes().replace(b"Lease notice", b"Lease \xffnotice", 1)),
+    "NaN": ("malformed", lambda: FIXTURE.read_bytes().replace(b'"ranked_count": ', b'"ranked_count": NaN, "x": ', 1)),
+    "200,000-deep nesting": ("malformed", lambda: b"[" * 200_000 + b"]" * 200_000),
+}
+
+
+@needs_node
+@pytest.mark.parametrize("name", sorted(AGREEMENT))
+def test_node_and_python_agree_on_edge_cases(tmp_path, name):
+    code, make = AGREEMENT[name]
+    f = tmp_path / "p.json"
+    f.write_bytes(make())
+    node = _node("verify", str(f), "--json")
+    py = subprocess.run([sys.executable, str(REPO / "scripts" / "reading_packet_check.py"), str(f), "--json"], capture_output=True, text=True, timeout=120, check=False)
+    if code is None:
+        assert node.returncode == 0, node.stdout + node.stderr
+        assert py.returncode == 0, py.stdout + py.stderr
+    else:
+        assert node.returncode == 1, node.stdout + node.stderr
+        assert py.returncode == 1, py.stdout + py.stderr
+        assert json.loads(node.stdout)["code"] == code, node.stdout
+        assert json.loads(py.stdout)["code"] == code, py.stdout
+
+
+@needs_node
+def test_node_verify_has_a_size_limit(tmp_path):
+    r = _node("verify", str(FIXTURE), "--max-bytes", "100", "--json")
+    assert r.returncode == 1
+    assert json.loads(r.stdout)["code"] == "too_large"
+
+
+@needs_node
+def test_view_says_whether_the_selection_was_recomputed(tmp_path):
+    assert _node("view", str(FIXTURE)).stdout.startswith("Drawn from the packet's stored record after verification")
+    p = _packet()
+    p["distillation"]["method"] += " "
+    f = tmp_path / "foreign.json"
+    f.write_text(json.dumps(p), "utf-8")
+    r = _node("view", str(f))
+    assert r.returncode == 0
+    assert r.stdout.startswith("Drawn as stored in the packet; NOT recomputed")

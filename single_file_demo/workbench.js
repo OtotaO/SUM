@@ -1,5 +1,5 @@
 import { distillRecord, expandRecord } from './distiller.js';
-import { ingest, makeReadingPacket, verifyReadingPacket, openReadingPacket, READING_SCHEMA, EngineError } from './engine.js';
+import { ingest, makeReadingPacket, verifyReadingPacket, openReadingPacket, READING_SCHEMA, READING_SCOPE, EngineError } from './engine.js';
 import { DETAIL_SCOPE } from './detail_flags.js';
 import { hashText, compareTexts, makeReviewPacket, verifyReviewPacket, checkRenderBinding, publicJwks, pinPacketKey, keyWarning, quoteKid, receiptFailure } from './review_packet.js';
 
@@ -608,7 +608,7 @@ function distillOriginal() {
 
 // Draws the depth reader for a text and its record: freshly computed, or the stored record of an
 // opened reading packet (which is drawn as stored; the method is not run again).
-function showDistilled(source, record, sourceInfo, { depth = 0, choices = [] } = {}) {
+function showDistilled(source, record, sourceInfo, { depth = 0, choices = [], opened = null } = {}) {
   try {
     distilled = expandRecord(source, record);
     distilledRecord = record;
@@ -618,8 +618,15 @@ function showDistilled(source, record, sourceInfo, { depth = 0, choices = [] } =
     readerChoice = new Map(choices.map(c => [`${c.depth_index}:${c.passage}`, c.choice])); picked = -1; fingerprint = sourceInfo?.text_sha256 || null; announced = '';
     if ($('distill-copy-status')) $('distill-copy-status').textContent = '';
     if (!fingerprint) hashText(source).then(h => { if (distilledSource === source) { fingerprint = h; refreshCopy(); } });
-    $('distill-scope').textContent = distilled.scope;
-    $('distill-method').textContent = `Method ${distilled.method}: computed in this browser, with no model and no network request. Positions count UTF-16 code units.`;
+    // A reopened reading whose method this page does not have is drawn from the packet's own claims; it
+    // keeps the page's scope statement, not the packet's, and says it was not computed here.
+    const foreign = opened && opened.selection !== 'reproduced';
+    $('distill-scope').textContent = foreign ? READING_SCOPE : distilled.scope;
+    $('distill-method').textContent = !opened
+      ? `Method ${distilled.method}: computed in this browser, with no model and no network request. Positions count UTF-16 code units.`
+      : foreign
+        ? `Method ${JSON.stringify(distilled.method).slice(0, 80)}, which this page does not have: drawn as stored in the packet. Its depths, depth names and word counts are the packet's claims, not computed here. Positions count UTF-16 code units.`
+        : `Method ${distilled.method}: drawn from the packet after this page ran the method again and got the same passages and depths, with no model and no network request. Positions count UTF-16 code units.`;
     const tags = $('distill-tags');
     tags.replaceChildren();
     if (distilled.tags.length) {
@@ -752,6 +759,7 @@ let exportsStarted = 0;
 $('distill-export')?.addEventListener('click', async () => {
   if (!distilled) return;
   const text = distilledSource, record = distilledRecord, info = distilledSourceInfo, depth = depthIndex, mine = ++exportsStarted;
+  const state = () => `${depthIndex}|${JSON.stringify([...readerChoice])}`, before = state();
   const choices = [...readerChoice].map(([key, choice]) => {
     const [d, i] = key.split(':').map(Number), [start, end] = record.passages[i];
     return { depth_index: d, passage: i, start, end, choice };
@@ -760,7 +768,7 @@ $('distill-export')?.addEventListener('click', async () => {
   try {
     const source = info || await ingest({ text });
     // A reading replaced, or another export started, while the text was hashed is not exported.
-    if (distilledSource !== text || distilledRecord !== record || mine !== exportsStarted) { if (mine === exportsStarted) say('The reading changed while it was being exported. Export again.'); return; }
+    if (distilledSource !== text || distilledRecord !== record || mine !== exportsStarted || state() !== before) { if (mine === exportsStarted) say('The reading changed while it was being exported. Export again.'); return; }
     const packet = makeReadingPacket({ source, record, depthIndex: depth, choices });
     const link = document.createElement('a');
     link.href = URL.createObjectURL(new Blob([JSON.stringify(packet, null, 2)], { type: 'application/json' }));
@@ -960,6 +968,12 @@ function fillPacketInput(text) {
 $('packet-file').addEventListener('change', async () => {
   const file = $('packet-file').files?.[0];
   if (!file) return;
+  if (file.size > MAX_PACKET_BYTES) {
+    fillPacketInput('');
+    $('packet-file').value = '';
+    $('packet-status').textContent = `${file.name} is ${file.size.toLocaleString('en')} bytes; this page opens packets of at most ${MAX_PACKET_BYTES.toLocaleString('en')} bytes.`;
+    return;
+  }
   let text = '';
   try { text = await file.text(); } catch (e) {
     fillPacketInput(''); // drops any earlier checked packet
@@ -972,14 +986,15 @@ $('packet-file').addEventListener('change', async () => {
 });
 
 let packetRevision = 0;
-let checkedPacket = null;
+let checkedPacket = null, checkedReading = null;
+const MAX_PACKET_BYTES = 64 * 1024 * 1024;
 $('packet-input').addEventListener('input', () => {
-  packetRevision++; checkedPacket = null; $('open-packet-btn').disabled = true; $('packet-status').textContent = 'Packet changed. Verify again.';
+  packetRevision++; checkedPacket = null; checkedReading = null; $('open-packet-btn').disabled = true; $('packet-status').textContent = 'Packet changed. Verify again.';
   if (!fillingFromFile) $('packet-file').value = '';
 });
 $('verify-packet-btn').addEventListener('click', async () => {
   const version = ++packetRevision;
-  checkedPacket = null;
+  checkedPacket = null; checkedReading = null;
   $('open-packet-btn').disabled = true;
   $('packet-status').textContent = 'Checking packet...';
   try {
@@ -988,7 +1003,7 @@ $('verify-packet-btn').addEventListener('click', async () => {
     if (packet?.schema === READING_SCHEMA) {
       const result = await verifyReadingPacket(packet);
       if (version !== packetRevision) return;
-      checkedPacket = packet;
+      checkedPacket = packet; checkedReading = result;
       $('open-packet-btn').disabled = false;
       const again = result.selection === 'reproduced' ? 'Running the method again on the text gives the same passages and depths.'
         : `This page does not have the method ${JSON.stringify(result.method).slice(0, 80)}, so the depths were not recomputed; they are shown as the packet stores them.`;
@@ -1022,7 +1037,7 @@ $('open-packet-btn').addEventListener('click', () => {
     resetReview();
     hideDistill();
     openedSource = opened.source;
-    showDistilled(opened.text, opened.record, opened.source, { depth: opened.depthIndex, choices: opened.choices });
+    showDistilled(opened.text, opened.record, opened.source, { depth: opened.depthIndex, choices: opened.choices, opened: checkedReading });
     if (distilled) distillStatus(`Opened the reading: ${opened.text.length.toLocaleString('en')} characters, ${distilled.depths.length} depths and ${opened.choices.length === 1 ? '1 change' : `${opened.choices.length} changes`} by its reader, drawn as stored. The reading is unsigned.`);
     return;
   }

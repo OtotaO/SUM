@@ -11,7 +11,8 @@
 //
 // Conditions to compare, matched on tasks, model, tools and budget: full-context, harness-compaction,
 // rolling-summary, retrieval, sum-memory. No model is called by this file.
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -21,33 +22,45 @@ const TASKS = JSON.parse(readFileSync(new URL('tasks.json', DIR), 'utf8'));
 const ASSERT = JSON.parse(readFileSync(new URL('assertions.json', DIR), 'utf8')).assertions;
 export const CONDITIONS = ['full-context', 'harness-compaction', 'rolling-summary', 'retrieval', 'sum-memory'];
 
-/** Check one answer against its assertions. */
+const sentences = text => text.split(/(?<=[.!?])\s+|\n+/).map(x => x.trim()).filter(Boolean);
+const matches = (sentence, rule) => rule.has.every(p => new RegExp(p, 'i').test(sentence)) && !(rule.lacks || []).some(p => new RegExp(p, 'i').test(sentence));
+
+/** Check one answer against its assertions (see the note in assertions.json). */
 export function check(qid, answer) {
-  const a = ASSERT[qid], re = p => new RegExp(p, 'i');
-  const text = typeof answer === 'string' ? answer : '';
-  const failed = [...a.must_match.filter(p => !re(p).test(text)).map(p => `missing /${p}/`), ...a.must_not_match.filter(p => re(p).test(text)).map(p => `present /${p}/`)];
-  const critical = a.critical.filter(c => (c.must_match && !re(c.must_match).test(text)) || (c.must_not_match && re(c.must_not_match).test(text))).map(c => c.id);
+  const a = ASSERT[qid];
+  if (!a) throw Object.assign(new Error(`No assertions for question ${qid}.`), { exit: 2 });
+  const parts = sentences(typeof answer === 'string' ? answer : '');
+  const failed = [
+    ...a.must.filter(r => !parts.some(x => matches(x, r))).map(r => `missing ${r.id}`),
+    ...a.must_not.filter(r => parts.some(x => matches(x, r))).map(r => `present ${r.id}`),
+  ];
+  const critical = a.critical.filter(r => parts.some(x => matches(x, r))).map(r => r.id);
   return { question: qid, correct: failed.length === 0 && critical.length === 0, failed, critical };
 }
 
 function run(agentCmd, condition) {
-  const episodes = [];
+  const episodes = [], sandbox = mkdtempSync(path.join(tmpdir(), 'sum-memory-agent-'));
   for (const task of TASKS.tasks) {
     let memory = null; const answers = {}, usage = { input_tokens: 0, output_tokens: 0, reported: true };
     const t0 = Date.now(); let calls = 0, errors = 0, peakMemoryBytes = 0;
+    const replies = [];
     task.stages.forEach((stage, i) => {
       const req = JSON.stringify({ task: task.id, condition, stage_index: i, stage, memory });
-      const r = spawnSync(agentCmd, { shell: true, input: req, encoding: 'utf8', timeout: 600_000, maxBuffer: 64 << 20 });
+      // The agent runs in an empty directory, so the task files and assertions are not at hand.
+      const r = spawnSync(agentCmd, { shell: true, cwd: sandbox, input: req, encoding: 'utf8', timeout: 600_000, maxBuffer: 64 << 20 });
       calls++;
       let reply;
-      try { reply = JSON.parse(r.stdout); } catch { errors++; return; }
+      try { reply = JSON.parse(r.stdout); } catch { reply = null; }
+      replies.push({ stage_index: i, exit: r.status, reply: reply ?? null, stderr: (r.stderr || '').slice(0, 2000) });
+      if (!reply || typeof reply !== 'object' || Array.isArray(reply)) { errors++; return; }
       memory = reply.memory ?? null;
       peakMemoryBytes = Math.max(peakMemoryBytes, Buffer.byteLength(JSON.stringify(memory ?? null)));
       if (stage.kind === 'question') answers[stage.id] = reply.answer ?? '';
       if (reply.usage) { usage.input_tokens += reply.usage.input_tokens || 0; usage.output_tokens += reply.usage.output_tokens || 0; } else usage.reported = false;
     });
     const checks = Object.entries(answers).map(([q, a]) => check(q, a));
-    episodes.push({ task: task.id, success: errors === 0 && checks.every(c => c.correct), critical: checks.flatMap(c => c.critical), checks, calls, errors, usage, peak_memory_bytes: peakMemoryBytes, elapsed_ms: Date.now() - t0 });
+    const missing = task.stages.filter(s => s.kind === 'question' && !(s.id in answers)).map(s => s.id);
+    episodes.push({ task: task.id, success: errors === 0 && !missing.length && checks.every(c => c.correct), critical: checks.flatMap(c => c.critical), checks, answers, unanswered: missing, replies, calls, errors, usage, peak_memory_bytes: peakMemoryBytes, elapsed_ms: Date.now() - t0 });
   }
   return { schema: 'sum.memory_run.v1', condition, agent: agentCmd, episodes };
 }
@@ -61,7 +74,10 @@ function main(argv) {
   }
   if (cmd === 'score') {
     const answers = JSON.parse(readFileSync(rest[0], 'utf8'));
-    const res = Object.entries(answers).map(([q, a]) => check(q, a));
+    // Every question is scored; an unanswered one is incorrect, an unknown id is an error.
+    const unknown = Object.keys(answers).filter(q => !ASSERT[q]);
+    if (unknown.length) { console.error(`Unknown question ids: ${unknown.join(', ')}.`); return 2; }
+    const res = Object.keys(ASSERT).map(q => check(q, answers[q]));
     console.log(JSON.stringify(res, null, 2));
     return res.every(r => r.correct) ? 0 : 1;
   }

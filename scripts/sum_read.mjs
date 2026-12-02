@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 // Command line for the reading engine (single_file_demo/engine.js): the same operations the page uses,
-// with no network, model or API key. Node 20 or later.
+// with no network, model or API key. Tested with Node 22.
 //
 //   node scripts/sum_read.mjs read   <file> [--depth N] [--json]
 //   node scripts/sum_read.mjs span   <file> START:END
 //   node scripts/sum_read.mjs fit    <file> --words N [--hard] [--pin START:END]... [--json]
 //   node scripts/sum_read.mjs export <file> --out PACKET [--depth N] [--keep START:END]... [--drop START:END]... [--created-at ISO]
-//   node scripts/sum_read.mjs verify <packet> [--json]
-//   node scripts/sum_read.mjs view   <packet> [--depth N] [--json]
+//   node scripts/sum_read.mjs verify <packet> [--max-bytes N] [--json]
+//   node scripts/sum_read.mjs view   <packet> [--depth N] [--max-bytes N] [--json]
 //   node scripts/sum_read.mjs left-out <file> [--depth N] [--json]
 //   node scripts/sum_read.mjs compare <source> --candidate FILE [--protect TEXT]... [--json]
 //
@@ -16,7 +16,7 @@
 // compare: no difference found by its lexical checks, which is not a finding of faithfulness), 1 a
 // verification failed, a hard budget is infeasible, or compare found differences, 2 bad input or usage,
 // 3 compare could not run a required check (not checked, never a pass).
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync, statSync } from 'node:fs';
 import { basename } from 'node:path';
 
 // The page's modules are ES modules in a folder whose package.json (test tooling) declares no module
@@ -37,10 +37,10 @@ function parse(argv) {
   for (let i = 0; i < rest.length; i++) {
     const a = rest[i];
     if (a === '--json' || a === '--hard') opts[a.slice(2)] = true;
-    else if (['--depth', '--words', '--out', '--created-at', '--keep', '--drop', '--pin', '--candidate', '--protect'].includes(a)) {
+    else if (['--depth', '--words', '--out', '--created-at', '--keep', '--drop', '--pin', '--candidate', '--protect', '--max-bytes'].includes(a)) {
       const v = rest[++i];
       if (v === undefined) throw new EngineError('usage', `${a} needs a value.`);
-      const key = a.slice(2).replace('-a', 'A');
+      const key = a.slice(2).replace(/-([a-z])/g, (_, c) => c.toUpperCase());
       if (Array.isArray(opts[key])) opts[key].push(v); else opts[key] = v;
     } else if (/^\d+:\d+$/.test(a) && cmd === 'span') opts.span = a;
     else throw new EngineError('usage', `Unknown argument ${a}.`);
@@ -55,14 +55,21 @@ async function load(file) {
   const ext = (/\.[^.]+$/.exec(file) || [''])[0].toLowerCase();
   return ingest({ bytes, name: basename(file), mediaType: TYPES[ext] || null });
 }
+// Strict UTF-8 JSON without a byte order mark, as the Python checker requires.
+function parsePacketBytes(bytes, name) {
+  if (bytes[0] === 0xEF && bytes[1] === 0xBB && bytes[2] === 0xBF) throw new EngineError('malformed', `${name} starts with a byte order mark; a packet is UTF-8 JSON without one.`);
+  let text;
+  try { text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes); } catch { throw new EngineError('malformed', `${name} is not UTF-8.`); }
+  try { return JSON.parse(text); } catch (e) { throw new EngineError('malformed', `${name} is not JSON: ${e.message}`); }
+}
 const out = (json, value, text) => console.log(json ? JSON.stringify(value, null, 2) : text);
 const passageLine = p => `[${p.start}-${p.end}]${p.state === 'mine' ? ' (kept by reader)' : ''} ${p.text}`;
 
-function printView(text, record, depth, choices, json) {
+function printView(text, record, depth, choices, json, verification = null) {
   const v = readingView(text, record, depth, choices);
   const head = `Depth ${depth} of ${record.depths.length - 1}, "${v.label}": ${v.kept.length} of ${record.passages.length} passages, ${v.kept_words} of ${v.total_words} words, ${v.kept_chars} of ${v.total_chars} characters kept (counts, not a measure of meaning).`;
   const depthList = record.depths.map((d, i) => `  ${i}: ${d.label} (${d.count} passages)`).join('\n');
-  out(json, { depths: record.depths, view: v }, `${head}\nMethod: ${record.method}\nDepths:\n${depthList}\n\n${v.kept.map(passageLine).join('\n')}\n\nLeft out at this depth: ${v.left_out.length} passages.`);
+  out(json, { ...(verification ? { verification } : {}), depths: record.depths, view: v }, `${head}\nMethod: ${record.method}\nDepths:\n${depthList}\n\n${v.kept.map(passageLine).join('\n')}\n\nLeft out at this depth: ${v.left_out.length} passages.`);
 }
 
 async function main() {
@@ -100,10 +107,13 @@ async function main() {
     writeFileSync(opts.out, JSON.stringify(packet, null, 2) + '\n');
     console.log(`Wrote ${opts.out}: ${record.passages.length} passages, ${record.depths.length} depths, ${choices.length} reader choices, text ${source.text_sha256}.`);
   } else if (cmd === 'verify' || cmd === 'view') {
-    let packet;
-    try { packet = JSON.parse(readFileSync(target, 'utf8')); } catch (e) { throw new EngineError('malformed', `${target} is not readable JSON: ${e.message}`); }
-    let result;
-    try { result = await verifyReadingPacket(packet); }
+    let result, packet;
+    try {
+      const maxBytes = opts.maxBytes === undefined ? 64 * 1024 * 1024 : intArg(opts.maxBytes, '--max-bytes');
+      if (statSync(target).size > maxBytes) throw new EngineError('too_large', `${basename(target)} is ${statSync(target).size} bytes; this recipient reads at most ${maxBytes}.`);
+      packet = parsePacketBytes(new Uint8Array(readFileSync(target)), basename(target));
+      result = await verifyReadingPacket(packet);
+    }
     catch (e) {
       if (!(e instanceof EngineError)) throw e;
       out(opts.json, { ok: false, code: e.code, message: e.message }, `NOT VERIFIED (${e.code}): ${e.message}`);
@@ -113,7 +123,10 @@ async function main() {
       out(opts.json, { ok: true, ...result }, `Verified at the span level; selection ${result.selection === 'reproduced' ? `reproduced by running ${result.method} again` : `not recomputed (this verifier does not have ${result.method})`}.\n${JSON.stringify(result, null, 2)}\nThe packet is unsigned: this shows the text matches its hash and every passage is a span of it, not who made it.`);
     } else {
       const o = openReadingPacket(packet);
-      printView(o.text, o.record, opts.depth === undefined ? o.depthIndex : intArg(opts.depth, '--depth'), o.choices, opts.json);
+      if (!opts.json) console.log(result.selection === 'reproduced'
+        ? `Drawn from the packet's stored record after verification, which ran ${result.method} again and got the same selection. Unsigned.`
+        : `Drawn as stored in the packet; NOT recomputed: this verifier does not have ${JSON.stringify(result.method)}, so the depths, labels and word counts below are the packet's own claims. Unsigned.`);
+      printView(o.text, o.record, opts.depth === undefined ? o.depthIndex : intArg(opts.depth, '--depth'), o.choices, opts.json, result);
     }
   } else if (cmd === 'left-out') {
     const source = await load(target);
@@ -123,6 +136,14 @@ async function main() {
   } else if (cmd === 'compare') {
     if (!opts.candidate) throw new EngineError('usage', 'compare needs --candidate FILE.');
     const [source, candidate] = [await load(target), await load(opts.candidate)];
+    // Bytes that are not UTF-8 were replaced on reading, so two different files can read the same:
+    // the comparison would not see the difference, so it is not run.
+    const replaced = [[target, source], [opts.candidate, candidate]].filter(([, s]) => s.representation.some(st => st.invalid_bytes_replaced)).map(([f]) => f);
+    if (replaced.length) {
+      const why = `${replaced.join(' and ')} ${replaced.length === 1 ? 'is' : 'are'} not valid UTF-8; the invalid bytes were replaced on reading, so a difference in them cannot be seen. Convert the file${replaced.length === 1 ? '' : 's'} to UTF-8 first.`;
+      out(opts.json, { verdict: 'not-checked', status: 'incomplete', incomplete_reasons: [why] }, `Not checked: ${why}`);
+      process.exitCode = 3; return;
+    }
     const r = await compare(source.text, candidate.text, { protect: opts.protect });
     out(opts.json, r, describeComparison(r));
     process.exitCode = { 'differences-found': 1, 'not-checked': 3 }[r.verdict] ?? 0;

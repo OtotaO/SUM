@@ -57,7 +57,7 @@ def main(argv: list[str] | None = None) -> int:
     model = AutoModelForSequenceClassification.from_pretrained(DEFAULT_NLI_MODEL_ID, revision=DEFAULT_NLI_MODEL_REVISION, local_files_only=True).eval()
     labels = {i: l.lower() for i, l in model.config.id2label.items()}
     cases = load_cases()
-    per, pairs_run, t0 = [], 0, time.time()
+    per, pairs_run, truncated, t0 = [], 0, 0, time.time()
     for c in cases:
         src, cand = sentences(c["source"]), sentences(c["candidate"])
         row = {"id": c["id"], "label": c["label"], "category": c["category"]}
@@ -69,6 +69,8 @@ def main(argv: list[str] | None = None) -> int:
             continue
         unsupported, contradicted = [], []
         for h in cand:
+            full = tok([p for p in src], [h] * len(src))["input_ids"]
+            truncated += sum(1 for ids in full if len(ids) > 512)
             enc = tok([p for p in src], [h] * len(src), return_tensors="pt", padding=True, truncation=True, max_length=512)
             with torch.no_grad():
                 arg = model(**enc).logits.argmax(-1).tolist()
@@ -80,9 +82,9 @@ def main(argv: list[str] | None = None) -> int:
         per.append({**row, "outcome": "flagged" if unsupported or contradicted else "clear",
                     "unsupported_candidate_sentences": unsupported, "contradicting_source_sentences": sorted(set(contradicted))})
     doc = {"schema": "sum.sentinel_eval_result.v1", "checker": "nli-argmax", "model": DEFAULT_NLI_MODEL_ID, "revision": DEFAULT_NLI_MODEL_REVISION,
-           "torch": torch.__version__, "pairs": pairs_run, "seconds": round(time.time() - t0, 1), "per": per}
+           "torch": torch.__version__, "pairs": pairs_run, "truncated_pairs": truncated, "seconds": round(time.time() - t0, 1), "per": per}
     Path(a.out).write_text(json.dumps(doc, ensure_ascii=False, indent=1) + "\n", "utf-8")
-    print(f"{len(per)} cases, {pairs_run} sentence pairs, {doc['seconds']} s; wrote {a.out}")
+    print(f"{len(per)} cases, {pairs_run} sentence pairs ({truncated} truncated at 512 tokens), {doc['seconds']} s; wrote {a.out}")
     return 0
 
 

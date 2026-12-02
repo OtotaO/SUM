@@ -16,8 +16,8 @@ the commands: run them from the repository root.
     node scripts/sum_read.mjs span FILE START:END                # the text at a span, in UTF-16, code point and UTF-8 offsets
     node scripts/sum_read.mjs fit FILE --words N [--hard] [--pin START:END]...
     node scripts/sum_read.mjs export FILE --out P.json [--depth N] [--keep S:E]... [--drop S:E]...
-    node scripts/sum_read.mjs verify P.json                      # span level, and the selection recomputed
-    node scripts/sum_read.mjs view P.json [--depth N]            # reopened as stored, without rerunning the method
+    node scripts/sum_read.mjs verify P.json [--max-bytes N]      # span level, and the selection recomputed
+    node scripts/sum_read.mjs view P.json [--depth N]            # verified (as verify), then drawn from the stored record
     python3 scripts/reading_packet_check.py P.json [--max-bytes N] [--expect-sha256 sha256-HEX] [--depth N]
     node scripts/sum_read.mjs compare SOURCE --candidate FILE [--protect TEXT]...
 
@@ -25,7 +25,7 @@ On the page: open a text or file, choose a depth, keep or leave out passages, "E
 verifier ("Received a review packet? Open it here.") checks a reading packet and opens it as stored.
 
 Tests: `cd single_file_demo && npm ci && npm test` (page and engine; `npm ci` installs jsdom for the page tests), `python -m pytest Tests/test_reading_packet_check.py`
-(Node and Python agree on spans and refusal codes), `node --test scripts/memory/test_memory.mjs
+(Node and Python agree on spans, and on refusal codes for every tested case), `node --test scripts/memory/test_memory.mjs
 scripts/memory/test_harness.mjs`, and `node scripts/sentinel_eval.mjs --check` (Sentinel regression).
 
 ## Contracts
@@ -37,21 +37,33 @@ scripts/memory/test_harness.mjs`, and `node scripts/sentinel_eval.mjs --check` (
   depths, tags) and the reader's changes, each bound to exact offsets. It is unsigned: the hash shows the text was
   not changed after hashing, not who made the packet. Verification is span level in any runtime (hash, every
   passage, tag and change is a span, ranking and depths well formed); only a verifier with the method recomputes
-  the selection, and the Python checker says it did not. Reopening draws the stored record.
+  the selection, and the Python checker says it did not. Packets are closed: an unknown field at any level is
+  refused (`field_unknown`), so nothing unchecked rides along. Files must be UTF-8 JSON without a byte order mark;
+  Node and the page read at most 64 MiB by default, Python at most `--max-bytes`. Reopening draws the stored
+  record after verification; when the verifier does not have the method, the page and `view` say the depths,
+  names and word counts are the packet's claims, not computed there.
 - **Pins and budgets.** `fitWithin` keeps pinned passages first, then the ranking. A hard budget is never exceeded:
   pins that cannot fit return `infeasible` with the words they need, rather than dropping any.
 - **Sentinel result** `sum.sentinel_result.v1`: support (candidate sentences found literally in the source,
   reworded, or with no close source sentence) and survival (source numbers, dates, negations, modals,
-  conditions, exceptions and names missing or changed in the candidate; protected details must appear exactly),
-  each finding with spans in both texts. A check that did not run makes the result `not-checked`, never a pass,
-  and no finding is not evidence of faithfulness.
+  conditions, exceptions and names missing or changed in the candidate; protected details must appear as whole
+  words or numbers, so `$50` is not found inside `$500`), each finding with the spans it has (source, candidate or
+  both). A check that did not run makes the result incomplete: `not-checked` (exit 3) unless another check found a
+  difference (exit 1), never a pass. The CLI does not compare a file that is not valid UTF-8 (exit 3), since the
+  replaced bytes could hide a difference. Sentence order is not compared, and no finding is not evidence of
+  faithfulness.
 - **Memory** `sum.memory.v1` (`scripts/memory/memory.mjs`): entries with origin (source, inferred, user) and exact
-  source spans, explicit supersession and conflicts; no authority fields; evidence recovered only through the
-  recipient's resolver.
+  source spans, explicit supersession and conflicts. A source can state facts, constraints, questions and pending
+  items, never a goal or decision; only a user entry replaces a decision or a user entry; only a later user
+  decision resolves a conflict; a refused change leaves the memory unchanged; unknown fields are refused at every
+  level; evidence is recovered only through the recipient's resolver. "user" is a label: it is as trustworthy as
+  whoever writes the memory.
 
 ## Measured limits
 
-Apple M3 Pro; Chrome 158 headless; Node 22.22; Python 3.10.
+Apple M3 Pro; Chrome 158 headless; Node 22.22; Python 3.10. Node and Python figures come from `/usr/bin/time -l`
+on the commands above, over repository text repeated to size; the page figures come from a headless-Chrome
+timing page that is not in the repository.
 
 | Text | Page: paste and distil | Page: export | Page: verify | Page: reopen | Node: export / verify | Python check |
 |---|---|---|---|---|---|---|

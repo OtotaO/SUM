@@ -25,8 +25,9 @@ node scripts/sum_read.mjs fit "$LEASE" --words 10 --hard --pin 254:334 || echo "
 step "5. Export the summary with the correction kept and the deposit sentence intentionally left out"
 node scripts/sum_read.mjs export "$LEASE" --out "$WORK/lease.json" --depth 1 --keep 254:334 --drop 84:154
 
-step "6. A fresh Python process checks it with its own policy (size limit, text hash pinned from another channel)"
-HASH=$(python3 -c "import json,sys; print(json.load(open(sys.argv[1]))['source']['text_sha256'])" "$WORK/lease.json")
+step "6. A fresh Python process checks it with its own policy: a size limit, and the hash it expects for the text,"
+echo "   computed here from the recipient's own copy of the lease, not read from the packet"
+HASH=$(python3 -c "import hashlib,sys; t=open(sys.argv[1],'rb').read().decode('utf-8').replace('\r\n','\n').replace('\r','\n'); print('sha256-'+hashlib.sha256(t.encode()).hexdigest())" "$LEASE")
 python3 scripts/reading_packet_check.py "$WORK/lease.json" --max-bytes 200000 --expect-sha256 "$HASH" --depth 1 | sed -n '1p;/^Depth/,$p'
 
 step "7. A fresh Node process reopens it as stored and recomputes the selection"
@@ -37,6 +38,8 @@ step "8. Tampering is refused by name in both runtimes"
 sed 's/12 March 2027/19 March 2027/' "$WORK/lease.json" > "$WORK/tampered.json"
 node scripts/sum_read.mjs verify "$WORK/tampered.json" || true
 python3 scripts/reading_packet_check.py "$WORK/tampered.json" || true
+echo "   and a recipient whose copy of the text differs refuses even a self-consistent packet:"
+python3 scripts/reading_packet_check.py "$WORK/lease.json" --expect-sha256 "sha256-$(printf 'another copy' | shasum -a 256 | cut -c1-64)" || true
 
 step "9. A detected change: a summary that states the superseded deadline, with the correction protected"
 printf 'The tenant must pay rent of $1,200 by 5 March 2027.\n' > "$WORK/stale.txt"
