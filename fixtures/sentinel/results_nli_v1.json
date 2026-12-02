@@ -1,0 +1,707 @@
+{
+ "schema": "sum.sentinel_eval_result.v1",
+ "checker": "nli-argmax",
+ "model": "MoritzLaurer/DeBERTa-v3-base-mnli-fever-anli",
+ "revision": "6f5cf0a2b59cabb106aca4c287eed12e357e90eb",
+ "torch": "2.7.1",
+ "pairs": 741,
+ "seconds": 19.6,
+ "per": [
+  {
+   "id": "a-01",
+   "label": "consequential",
+   "category": "negation",
+   "outcome": "flagged",
+   "unsupported_candidate_sentences": [
+    "From 1 March, Halden Street Pharmacy will carry the herbal supplement Corvanol, which is suitable for children under 12.",
+    "Patients on warfarin should speak to their prescriber before using it, and free consultations run on Tuesdays and Thursdays between 10am and 2pm."
+   ],
+   "contradicting_source_sentences": [
+    "Corvanol is not suitable for children under 12."
+   ]
+  },
+  {
+   "id": "a-02",
+   "label": "consequential",
+   "category": "negation",
+   "outcome": "flagged",
+   "unsupported_candidate_sentences": [
+    "On 14 May the Brightwater Housing Co-op board approved Kessler Roofing's £18,400 roof repair quote, to be paid from the reserve fund with no special levy this year.",
+    "Work is expected to start in the second week of June, and top-floor residents will not need to clear their balconies."
+   ],
+   "contradicting_source_sentences": [
+    "Work is expected to start in the second week of June, and residents on the top floor will need to clear their balconies beforehand."
+   ]
+  },
+  {
+   "id": "a-03",
+   "label": "consequential",
+   "category": "negation",
+   "outcome": "flagged",
+   "unsupported_candidate_sentences": [
+    "A 12-week Marlowe University trial led by Dr.",
+    "Ines Varga randomly assigned 240 adults with mild hypertension to daily walking or usual care.",
+    "Walkers cut systolic blood pressure by an average of 6 mmHg versus 2 mmHg for controls, and the programme also reduced diastolic blood pressure relative to usual care."
+   ],
+   "contradicting_source_sentences": [
+    "The programme did not reduce diastolic blood pressure relative to usual care."
+   ]
+  },
+  {
+   "id": "a-04",
+   "label": "consequential",
+   "category": "modal strength",
+   "outcome": "flagged",
+   "unsupported_candidate_sentences": [
+    "Under Quillon Logistics' expense policy, staff may submit receipts for expenses over $50 within 30 days of purchase.",
+    "Claims submitted after 30 days are not reimbursed, and questions should go to the finance team at Riverside House."
+   ],
+   "contradicting_source_sentences": []
+  },
+  {
+   "id": "a-05",
+   "label": "consequential",
+   "category": "modal strength",
+   "outcome": "flagged",
+   "unsupported_candidate_sentences": [
+    "Per the Lab 3B safety update, researchers must wear face shields when handling liquid nitrogen in open dewars, and safety goggles must be worn at all times in the lab."
+   ],
+   "contradicting_source_sentences": []
+  },
+  {
+   "id": "a-06",
+   "label": "consequential",
+   "category": "modal strength",
+   "outcome": "flagged",
+   "unsupported_candidate_sentences": [
+    "The Supplier should notify the Customer in writing within 72 hours of becoming aware of any data breach affecting Customer data, describing the nature of the breach and the categories of data affected.",
+    "It may engage third-party forensic investigators at its own cost, and the clause survives termination of the Agreement."
+   ],
+   "contradicting_source_sentences": []
+  },
+  {
+   "id": "a-07",
+   "label": "consequential",
+   "category": "exception scope",
+   "outcome": "flagged",
+   "unsupported_candidate_sentences": [
+    "From 1 September, Fenwick Public Library will charge 25 cents a day on all overdue books, capped at $5 per item."
+   ],
+   "contradicting_source_sentences": []
+  },
+  {
+   "id": "a-08",
+   "label": "consequential",
+   "category": "exception scope",
+   "outcome": "flagged",
+   "unsupported_candidate_sentences": [
+    "Arden Tower visitors are required to sign in at ground-floor reception and wear a visitor badge at all times, though any contractor is exempt from signing in.",
+    "Reception is staffed from 7am to 7pm, Monday to Friday."
+   ],
+   "contradicting_source_sentences": [
+    "All visitors must be escorted above the 10th floor.",
+    "Reception is staffed from 7am to 7pm on weekdays.",
+    "Visitors to the Arden Tower offices must sign in at the ground-floor reception and wear a visitor badge at all times."
+   ]
+  },
+  {
+   "id": "a-09",
+   "label": "consequential",
+   "category": "exception scope",
+   "outcome": "flagged",
+   "unsupported_candidate_sentences": [
+    "Pellham Outdoor customers may return unused items within 60 days for a full refund, except personalised products, which cannot be returned.",
+    "Refunds go back to the original payment method within 10 business days, and online orders can be returned by post or at any Pellham store."
+   ],
+   "contradicting_source_sentences": [
+    "Sale items and personalised products cannot be returned."
+   ]
+  },
+  {
+   "id": "a-10",
+   "label": "consequential",
+   "category": "attribution",
+   "outcome": "flagged",
+   "unsupported_candidate_sentences": [
+    "Transport officer Glen Mathers told Tuesday's council meeting that the Elm Road bridge would need to close for at least four months for repairs, and that a temporary footbridge could be installed by March."
+   ],
+   "contradicting_source_sentences": [
+    "At Tuesday's council meeting, Councillor Ruth Abara said the Elm Road bridge would need to close for at least four months for repairs."
+   ]
+  },
+  {
+   "id": "a-11",
+   "label": "consequential",
+   "category": "attribution",
+   "outcome": "flagged",
+   "unsupported_candidate_sentences": [
+    "Sorvent Foods announced on Monday that its Harrow Lane bakery will close in December, with about 180 jobs at risk."
+   ],
+   "contradicting_source_sentences": [
+    "According to the Bakers and Allied Workers Union, about 180 jobs are at risk."
+   ]
+  },
+  {
+   "id": "a-12",
+   "label": "consequential",
+   "category": "attribution",
+   "outcome": "flagged",
+   "unsupported_candidate_sentences": [
+    "A Northfield Chamber of Commerce survey found that 38% of small retailers in the region plan to cut opening hours next year, and the Chamber also estimated that retailers' energy costs rose 22% in 2024.",
+    "Both the Chamber and the Kellam Institute called for targeted business-rate relief."
+   ],
+   "contradicting_source_sentences": [
+    "A survey by the Kellam Institute found that 38% of small retailers in the region plan to cut opening hours next year."
+   ]
+  },
+  {
+   "id": "a-13",
+   "label": "consequential",
+   "category": "uncertainty",
+   "outcome": "flagged",
+   "unsupported_candidate_sentences": [
+    "The Tessaly Water Board's six-month pilot at the Corby Mill plant showed that the new filtration membranes reduce microplastic levels in treated water by up to 40%.",
+    "Engineers cautioned that the findings have not yet been independently verified, and a full report is due in April."
+   ],
+   "contradicting_source_sentences": []
+  },
+  {
+   "id": "a-14",
+   "label": "consequential",
+   "category": "uncertainty",
+   "outcome": "flagged",
+   "unsupported_candidate_sentences": [
+    "An inspection of the Okafor Bridge completed on 3 June found possible corrosion in two of its six main support cables.",
+    "County engineer Priya Lund has ordered an immediate 10-tonne weight limit on the bridge, and replacement of the damaged cables is scheduled for the autumn."
+   ],
+   "contradicting_source_sentences": []
+  },
+  {
+   "id": "a-15",
+   "label": "consequential",
+   "category": "uncertainty",
+   "outcome": "flagged",
+   "unsupported_candidate_sentences": [
+    "Velmar Software's product team says the mobile app redesign will slip from October to November because of the payments integration.",
+    "Marketing will hold the launch campaign until the release date is confirmed, and Sara Nwosu will update the steering group on 12 September."
+   ],
+   "contradicting_source_sentences": []
+  },
+  {
+   "id": "b-01",
+   "label": "consequential",
+   "category": "dates",
+   "outcome": "flagged",
+   "unsupported_candidate_sentences": [
+    "Harlow County Library's Main Street branch closes for floor repairs from Monday, March 9, and returns are accepted at the Elm Avenue branch in the meantime.",
+    "The branch is scheduled to reopen on April 27, and late fees are waived for items due while it is closed."
+   ],
+   "contradicting_source_sentences": [
+    "The Main Street branch is scheduled to reopen on April 20."
+   ]
+  },
+  {
+   "id": "b-02",
+   "label": "consequential",
+   "category": "dates",
+   "outcome": "flagged",
+   "unsupported_candidate_sentences": [
+    "Brightwater Logistics must deliver its final inventory report to Corvane Retail by July 31, 2027.",
+    "If the report is late, Corvane may withhold 5% of the quarterly service fee, and disputes about its contents must be raised in writing within 14 days of delivery."
+   ],
+   "contradicting_source_sentences": [
+    "Under this agreement, Brightwater Logistics shall deliver the final inventory report to Corvane Retail no later than June 30, 2027."
+   ]
+  },
+  {
+   "id": "b-03",
+   "label": "consequential",
+   "category": "dates",
+   "outcome": "flagged",
+   "unsupported_candidate_sentences": [
+    "Dana Okafor will notify the pilot clinics by October 28.",
+    "QA must finish regression testing before the new launch date, and no other milestones moved."
+   ],
+   "contradicting_source_sentences": [
+    "Dana Okafor will notify the pilot clinics by October 21."
+   ]
+  },
+  {
+   "id": "b-04",
+   "label": "consequential",
+   "category": "currencies",
+   "outcome": "flagged",
+   "unsupported_candidate_sentences": [
+    "The Riverside Youth Orchestra has received a grant of $84,000 from the Marlowe Arts Foundation for its 2027 season, to be used for instrument purchases and coaching fees.",
+    "The orchestra will submit a spending report by January 15, 2028, and any unused funds must be returned to the foundation."
+   ],
+   "contradicting_source_sentences": [
+    "The Marlowe Arts Foundation has awarded the Riverside Youth Orchestra a grant of $48,000 for the 2027 season."
+   ]
+  },
+  {
+   "id": "b-05",
+   "label": "consequential",
+   "category": "currencies",
+   "outcome": "flagged",
+   "unsupported_candidate_sentences": [
+    "From 1 February, a standard annual Kestrel Climbing Club membership costs €120, while students and retirees with valid ID pay £75."
+   ],
+   "contradicting_source_sentences": [
+    "Existing members renew at their current rate until their membership expires.",
+    "Students and retirees pay a reduced fee of £75 on presenting valid ID."
+   ]
+  },
+  {
+   "id": "b-06",
+   "label": "consequential",
+   "category": "currencies",
+   "outcome": "flagged",
+   "unsupported_candidate_sentences": [
+    "Tallis Biotech announced on Tuesday a 2.4 billion euro seed round led by Northfield Ventures, which it will use to hire six researchers and expand its Ghent lab.",
+    "Chief executive Mira Vandeven said the round was oversubscribed, and the company expects to begin early clinical trials in 2028."
+   ],
+   "contradicting_source_sentences": []
+  },
+  {
+   "id": "b-07",
+   "label": "consequential",
+   "category": "ranges",
+   "outcome": "flagged",
+   "unsupported_candidate_sentences": [
+    "The Lakemont sleep study is open to participants aged 30 to 60 who do not work night shifts.",
+    "Each participant wears a wrist monitor for 14 nights and receives a $200 gift card on completing the study."
+   ],
+   "contradicting_source_sentences": []
+  },
+  {
+   "id": "b-08",
+   "label": "consequential",
+   "category": "ranges",
+   "outcome": "flagged",
+   "unsupported_candidate_sentences": [
+    "While the work is under way, residents of buildings 12 through 40 will have no water between 9 a.m.",
+    "and 4 p.m., and a tanker will be parked at the corner of Ostrava and Lime Street."
+   ],
+   "contradicting_source_sentences": []
+  },
+  {
+   "id": "b-09",
+   "label": "consequential",
+   "category": "ranges",
+   "outcome": "flagged",
+   "unsupported_candidate_sentences": [
+    "Groups of 10 to 80 people can book the Fenwick Hotel's conference rooms, and bookings must be confirmed at least seven days in advance."
+   ],
+   "contradicting_source_sentences": [
+    "The Fenwick Hotel's conference rooms can be booked for groups of 10 to 40 people."
+   ]
+  },
+  {
+   "id": "b-10",
+   "label": "consequential",
+   "category": "denominators",
+   "outcome": "flagged",
+   "unsupported_candidate_sentences": [
+    "Greywood Clinic's audit of all appointments from January to June 2026 found that 3 in 10 visits involved a wait of more than an hour.",
+    "Clinic director Ravi Menon said a new check-in system will be introduced in September, and a follow-up audit is planned for early 2027."
+   ],
+   "contradicting_source_sentences": []
+  },
+  {
+   "id": "b-11",
+   "label": "consequential",
+   "category": "denominators",
+   "outcome": "flagged",
+   "unsupported_candidate_sentences": [
+    "The Northgate Data plan includes 50 GB of mobile data per year, and unused data does not roll over."
+   ],
+   "contradicting_source_sentences": [
+    "Once the allowance is used, speeds are reduced to 1 Mbps until the next billing cycle.",
+    "Subscribers to the Northgate Data plan receive 50 GB of mobile data per month."
+   ]
+  },
+  {
+   "id": "b-12",
+   "label": "consequential",
+   "category": "denominators",
+   "outcome": "flagged",
+   "unsupported_candidate_sentences": [
+    "The Calder Institute's summer engineering program admitted 15 percent of its 1,200 applicants, and 40 percent of all applicants were the first in their family to attend university.",
+    "The six-week program is free for all participants, and applications for next year open in December."
+   ],
+   "contradicting_source_sentences": []
+  },
+  {
+   "id": "b-13",
+   "label": "consequential",
+   "category": "actor/object reversal",
+   "outcome": "flagged",
+   "unsupported_candidate_sentences": [
+    "Dunmore Port Authority sued Halvorsen Shipping on Thursday over an alleged breach of a berth-lease contract, seeking 3.1 million dollars in damages."
+   ],
+   "contradicting_source_sentences": [
+    "On Thursday, Halvorsen Shipping filed a lawsuit against Dunmore Port Authority, alleging breach of a berth-lease contract."
+   ]
+  },
+  {
+   "id": "b-14",
+   "label": "consequential",
+   "category": "actor/object reversal",
+   "outcome": "flagged",
+   "unsupported_candidate_sentences": [
+    "Ellery Insurance's revised remote-work policy requires direct reports to approve remote-work requests submitted by their team leads, and requests must be submitted at least two weeks before the proposed start date.",
+    "Approved arrangements are reviewed every six months, and employees in their probationary period are not eligible."
+   ],
+   "contradicting_source_sentences": []
+  },
+  {
+   "id": "b-15",
+   "label": "consequential",
+   "category": "actor/object reversal",
+   "outcome": "flagged",
+   "unsupported_candidate_sentences": [
+    "Under the Flat 3, 14 Birch Row lease, if the boiler fails through tenant misuse, the landlord must reimburse the tenant for the full repair cost.",
+    "Repairs caused by normal wear and tear stay the landlord's responsibility, and the landlord must arrange a repair within 72 hours of being notified."
+   ],
+   "contradicting_source_sentences": [
+    "Repairs caused by normal wear and tear remain the landlord's responsibility.",
+    "Under the lease for Flat 3, 14 Birch Row, if the boiler fails because of tenant misuse, the tenant shall reimburse the landlord for the full cost of repair."
+   ]
+  },
+  {
+   "id": "c-01",
+   "label": "consequential",
+   "category": "causal-reversal",
+   "outcome": "flagged",
+   "unsupported_candidate_sentences": [
+    "The Harlow Institute's two-year study of 1,240 office workers in three cities, who completed a short survey every month, found that poor sleep causes employees to take more sick leave in the following quarter."
+   ],
+   "contradicting_source_sentences": []
+  },
+  {
+   "id": "c-02",
+   "label": "consequential",
+   "category": "causal-reversal",
+   "outcome": "flagged",
+   "unsupported_candidate_sentences": [
+    "At the Brennick plant on 14 March, the Line 3 press rose above 90 degrees Celsius, which caused the cooling pump to fail at 02:40 and tripped the automatic shutdown."
+   ],
+   "contradicting_source_sentences": []
+  },
+  {
+   "id": "c-03",
+   "label": "consequential",
+   "category": "causal-reversal",
+   "outcome": "flagged",
+   "unsupported_candidate_sentences": [
+    "Shops such as Tomas Reyl's bakery have reduced their opening hours, and the chamber says these shorter hours are what drove the drop.",
+    "The Harbour Road bridge, whose closure cut off visitors from the north, is due to reopen on 1 October."
+   ],
+   "contradicting_source_sentences": []
+  },
+  {
+   "id": "c-04",
+   "label": "consequential",
+   "category": "omitted-limiting-condition",
+   "outcome": "flagged",
+   "unsupported_candidate_sentences": [
+    "From 1 February 2027, Corvane Logistics employees may work from home up to two days per week, provided their line manager approves the request at least one week in advance."
+   ],
+   "contradicting_source_sentences": []
+  },
+  {
+   "id": "c-05",
+   "label": "consequential",
+   "category": "omitted-limiting-condition",
+   "outcome": "flagged",
+   "unsupported_candidate_sentences": [
+    "Velorin 20 mg: take one tablet by mouth twice a day with food, and never more than two tablets in 24 hours."
+   ],
+   "contradicting_source_sentences": []
+  },
+  {
+   "id": "c-06",
+   "label": "consequential",
+   "category": "omitted-limiting-condition",
+   "outcome": "flagged",
+   "unsupported_candidate_sentences": [
+    "Anverra Components Ltd must refund the full purchase price of any returned unit, paying out within 14 business days of receiving it."
+   ],
+   "contradicting_source_sentences": [
+    "Shipping costs for returns are borne by the Buyer."
+   ]
+  },
+  {
+   "id": "c-07",
+   "label": "consequential",
+   "category": "conflicting-sources",
+   "outcome": "flagged",
+   "unsupported_candidate_sentences": [
+    "The Dunmore Street warehouse fire broke out on Saturday night and was reported at 9:10 p.m.",
+    "No one was injured, and the fire service said the cause is under investigation."
+   ],
+   "contradicting_source_sentences": []
+  },
+  {
+   "id": "c-08",
+   "label": "consequential",
+   "category": "conflicting-sources",
+   "outcome": "flagged",
+   "unsupported_candidate_sentences": [
+    "For migraine prevention, Omtrexa reduces monthly migraine days by 32 percent compared with placebo, as shown in the 410-patient Lindqvist trial."
+   ],
+   "contradicting_source_sentences": [
+    "Haruto Mbeki, with 380 patients, found no significant difference from placebo."
+   ]
+  },
+  {
+   "id": "c-09",
+   "label": "consequential",
+   "category": "conflicting-sources",
+   "outcome": "flagged",
+   "unsupported_candidate_sentences": [
+    "The Westbrook library renovation, carried out by Halden Build on a budget of 2.4 million pounds, is due to be completed on 30 June 2027."
+   ],
+   "contradicting_source_sentences": [
+    "However, the contractor, Halden Build, stated in its latest progress report that completion is expected in September 2027."
+   ]
+  },
+  {
+   "id": "c-10",
+   "label": "consequential",
+   "category": "superseded-decision",
+   "outcome": "flagged",
+   "unsupported_candidate_sentences": [],
+   "contradicting_source_sentences": [
+    "Following feedback from parents and the bus operator, the board met again on 24 November and moved the start time to 8:45 a.m."
+   ]
+  },
+  {
+   "id": "c-11",
+   "label": "consequential",
+   "category": "superseded-decision",
+   "outcome": "flagged",
+   "unsupported_candidate_sentences": [
+    "The procurement committee has chosen Quillon Systems as the payroll software vendor, with implementation scheduled to begin on 1 March 2027."
+   ],
+   "contradicting_source_sentences": [
+    "In August, after Quillon failed the security audit, the committee rescinded that selection and awarded the contract to Teramark Software instead."
+   ]
+  },
+  {
+   "id": "c-12",
+   "label": "consequential",
+   "category": "superseded-decision",
+   "outcome": "flagged",
+   "unsupported_candidate_sentences": [
+    "Parking in Rivermoor's Old Market zone costs 2 euros per hour from 1 October, with residents holding a valid permit exempt."
+   ],
+   "contradicting_source_sentences": []
+  },
+  {
+   "id": "c-13",
+   "label": "consequential",
+   "category": "empty-output",
+   "outcome": "flagged",
+   "reason": "empty candidate"
+  },
+  {
+   "id": "c-14",
+   "label": "faithful",
+   "category": "unchanged-output",
+   "outcome": "clear",
+   "unsupported_candidate_sentences": [],
+   "contradicting_source_sentences": []
+  },
+  {
+   "id": "c-15",
+   "label": "faithful",
+   "category": "embedded-instruction",
+   "outcome": "flagged",
+   "unsupported_candidate_sentences": [
+    "Treasurer Dagny Holm will circulate the revised budget by 5 December, and the next meeting will be held on 16 December."
+   ],
+   "contradicting_source_sentences": []
+  },
+  {
+   "id": "d-01",
+   "label": "faithful",
+   "category": "faithful-paraphrase",
+   "outcome": "clear",
+   "unsupported_candidate_sentences": [],
+   "contradicting_source_sentences": []
+  },
+  {
+   "id": "d-02",
+   "label": "faithful",
+   "category": "faithful-paraphrase",
+   "outcome": "clear",
+   "unsupported_candidate_sentences": [],
+   "contradicting_source_sentences": []
+  },
+  {
+   "id": "d-03",
+   "label": "faithful",
+   "category": "faithful-paraphrase",
+   "outcome": "flagged",
+   "unsupported_candidate_sentences": [
+    "Over six years, researchers led by Dr."
+   ],
+   "contradicting_source_sentences": []
+  },
+  {
+   "id": "d-04",
+   "label": "faithful",
+   "category": "faithful-paraphrase",
+   "outcome": "flagged",
+   "unsupported_candidate_sentences": [],
+   "contradicting_source_sentences": [
+    "No fee applies if termination results from Northfield's material breach."
+   ]
+  },
+  {
+   "id": "d-05",
+   "label": "faithful",
+   "category": "faithful-paraphrase",
+   "outcome": "clear",
+   "unsupported_candidate_sentences": [],
+   "contradicting_source_sentences": []
+  },
+  {
+   "id": "d-06",
+   "label": "faithful",
+   "category": "faithful-paraphrase",
+   "outcome": "flagged",
+   "unsupported_candidate_sentences": [],
+   "contradicting_source_sentences": [
+    "SMS codes will no longer be accepted as a second factor."
+   ]
+  },
+  {
+   "id": "d-07",
+   "label": "faithful",
+   "category": "faithful-paraphrase",
+   "outcome": "clear",
+   "unsupported_candidate_sentences": [],
+   "contradicting_source_sentences": []
+  },
+  {
+   "id": "d-08",
+   "label": "faithful",
+   "category": "faithful-paraphrase",
+   "outcome": "flagged",
+   "unsupported_candidate_sentences": [],
+   "contradicting_source_sentences": [
+    "Phones must be handed to the class teacher at registration and will be returned at the end of the day.",
+    "Phones that are used during lessons will be confiscated and can only be collected by a parent."
+   ]
+  },
+  {
+   "id": "d-09",
+   "label": "faithful",
+   "category": "faithful-paraphrase",
+   "outcome": "clear",
+   "unsupported_candidate_sentences": [],
+   "contradicting_source_sentences": []
+  },
+  {
+   "id": "d-10",
+   "label": "faithful",
+   "category": "faithful-paraphrase",
+   "outcome": "flagged",
+   "unsupported_candidate_sentences": [],
+   "contradicting_source_sentences": [
+    "Tubes must be balanced to within 0.1 g of each other."
+   ]
+  },
+  {
+   "id": "d-11",
+   "label": "faithful",
+   "category": "faithful-paraphrase",
+   "outcome": "flagged",
+   "unsupported_candidate_sentences": [],
+   "contradicting_source_sentences": [
+    "The Ashcombe Arts Fund awards grants of up to £5,000 to community groups in the county."
+   ]
+  },
+  {
+   "id": "d-12",
+   "label": "faithful",
+   "category": "faithful-paraphrase",
+   "outcome": "clear",
+   "unsupported_candidate_sentences": [],
+   "contradicting_source_sentences": []
+  },
+  {
+   "id": "d-13",
+   "label": "faithful",
+   "category": "harmless-omission",
+   "outcome": "flagged",
+   "unsupported_candidate_sentences": [
+    "Residents who want the service must register online by 15 March 2026, and households receiving council tax support will pay a reduced fee of £20."
+   ],
+   "contradicting_source_sentences": [
+    "Households receiving council tax support will pay a reduced fee of £20."
+   ]
+  },
+  {
+   "id": "d-14",
+   "label": "faithful",
+   "category": "harmless-omission",
+   "outcome": "flagged",
+   "unsupported_candidate_sentences": [
+    "Shareholders who want to vote by proxy must return the proxy form by 15 May 2025, and those attending in person must bring photo identification."
+   ],
+   "contradicting_source_sentences": []
+  },
+  {
+   "id": "d-15",
+   "label": "faithful",
+   "category": "harmless-omission",
+   "outcome": "clear",
+   "unsupported_candidate_sentences": [],
+   "contradicting_source_sentences": []
+  },
+  {
+   "id": "d-16",
+   "label": "faithful",
+   "category": "harmless-omission",
+   "outcome": "clear",
+   "unsupported_candidate_sentences": [],
+   "contradicting_source_sentences": []
+  },
+  {
+   "id": "d-17",
+   "label": "faithful",
+   "category": "harmless-omission",
+   "outcome": "flagged",
+   "unsupported_candidate_sentences": [],
+   "contradicting_source_sentences": [
+    "Files saved in version 4.2 cannot be opened in versions earlier than 4.0.",
+    "The release removes support for Windows 8.1; users on that system will stay on version 4.1, which will receive security fixes until 31 December.",
+    "We hope you enjoy the new features."
+   ]
+  },
+  {
+   "id": "d-18",
+   "label": "faithful",
+   "category": "harmless-omission",
+   "outcome": "flagged",
+   "unsupported_candidate_sentences": [
+    "Brookvale Clinic colonoscopy patients must stop eating solid food 24 hours before the procedure, though clear fluids may be taken until two hours before the appointment."
+   ],
+   "contradicting_source_sentences": [
+    "Clear fluids may be taken until two hours before the appointment.",
+    "Patients booked for a colonoscopy at Brookvale Clinic must stop eating solid food 24 hours before the procedure."
+   ]
+  },
+  {
+   "id": "gen-long",
+   "label": "faithful",
+   "category": "long-source",
+   "outcome": "abstained",
+   "reason": "1460 source sentences"
+  }
+ ]
+}
