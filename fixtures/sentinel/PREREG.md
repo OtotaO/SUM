@@ -40,6 +40,10 @@ edit cases after seeing any checker output.
   prevalence (precision at the stated prevalence, not at any real-world prevalence).
 - Abstentions; **incorrect reassuring results** (a consequential case that the checker returns without a
   finding and without abstaining).
+- Secondary, added 2026-12-02 while the cases were being written and before any was seen: the same recall
+  and false-alarm measures with **flagged** restricted to detail findings (critical-detail checks and protected
+  details), because literal sentence matching marks every reworded sentence and so flags nearly every
+  paraphrase by design.
 - Localization (lexical only): a flagged consequential case whose findings include a span overlapping the
   case's quoted locus in the source or the candidate.
 
