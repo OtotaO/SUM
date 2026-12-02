@@ -5,14 +5,16 @@
 //                     the Pages Function at single_file_demo/functions/
 //                     api/complete.ts)
 //   /api/qid        → routes/qid.ts (Phase 4a — Wikidata QID resolver)
-//   everything else → static assets from ../single_file_demo/ via the
-//                     ASSETS binding (see wrangler.toml [assets]).
+//   everything else → static assets from ../single_file_demo/, served by
+//                     the assets layer without running this Worker
+//                     (wrangler.toml [assets] run_worker_first lists only
+//                     /api/* and /.well-known/*).
 //
-// Security headers are applied at the Response level via applyBaseline-
-// Headers() so they hold for both the API routes and the static assets.
-// The old Pages `_headers` file is kept in single_file_demo/ as the
-// spec-of-record for the semantics we port here; any future edit to one
-// must touch the other (CI gate in follow-up).
+// withBaselineHeaders() adds the security headers to every response this
+// Worker returns. Static assets never reach it: their headers come from
+// single_file_demo/_headers, which the assets layer applies. Keep the two
+// lists in step: Tests/test_csp_permits_page_scripts.py checks that their
+// Content-Security-Policy values match; nothing checks the other headers.
 
 import { handleComplete } from "./routes/complete";
 import { handleJwks } from "./routes/jwks";
@@ -141,11 +143,10 @@ export default {
         return withBaselineHeaders(await handleRevokedKids(request, env));
       }
 
-      // Fall through to static assets. `run_worker_first` in
-      // wrangler.toml is set to /api/*, so any non-API path here
-      // was NOT routed through this Worker first — the ASSETS
-      // binding handles it directly. But we still want baseline
-      // headers applied, so we fetch via the binding and wrap.
+      // Any other /api/* or /.well-known/* path (the paths
+      // run_worker_first sends here) is passed to the ASSETS binding,
+      // with the baseline headers added to whatever it returns. Other
+      // paths never reach this Worker.
       const assetRes = await env.ASSETS.fetch(request);
       return withBaselineHeaders(assetRes);
     } catch (err) {

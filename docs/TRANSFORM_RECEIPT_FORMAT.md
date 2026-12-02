@@ -56,7 +56,7 @@ The four top-level keys are siblings, not nested:
 | `output_hash` | string | `sha256-<hex>` of the output artifact's canonical-form bytes. Output shape varies by transform: tome (UTF-8 bytes), tag set (JCS-canonicalised), merged bundle (state integer ‖ canonical tome), etc. The transform pins its output canonicalisation. |
 | `model` | string | The model that ACTUALLY served the call, taken from the LLM API response's reported `model` field — NOT the configured-default. May be a more specific snapshot id than the requested tag. For non-LLM transforms (e.g. deterministic compose), the value is `canonical-deterministic-v0` or the transform's documented marker. |
 | `provider` | string | One of the values enumerated in §1.2 (inherited from `sum.render_receipt.v1`'s provider taxonomy). |
-| `signed_at` | string | ISO-8601 UTC timestamp at issuance time. See §1.3 for cache-HIT durability semantics. Verifiers read it in the receipt timestamp form of [RENDER_RECEIPT_FORMAT.md](RENDER_RECEIPT_FORMAT.md) §6.1 (see §6.2). |
+| `signed_at` | string | ISO-8601 UTC timestamp at issuance time. See §1.4: no cache serves transform receipts today. Verifiers read it in the receipt timestamp form of [RENDER_RECEIPT_FORMAT.md](RENDER_RECEIPT_FORMAT.md) §6.1 (see §6.2). |
 | `digital_source_type` | string | C2PA `digitalSourceType` per spec.c2pa.org v2.4 (values unchanged 2.2→2.4). `trainedAlgorithmicMedia` for LLM-served transforms; `algorithmicMedia` for deterministic ones. |
 
 ### 1.2 Transform registry (v1)
@@ -88,7 +88,7 @@ Same as `sum.render_receipt.v1` §1.2:
 
 ### 1.4 Cache-HIT durability
 
-Receipts are stamped at issuance time. Subsequent cache HITs on the same `(transform, parameters, input)` key serve the receipt verbatim, INCLUDING the original `signed_at`. This means:
+No cache serves transform receipts today: neither `POST /api/transform` nor `sum transform` caches a result, so every receipt is signed when it is returned (see [TRANSFORM_REGISTRY.md](TRANSFORM_REGISTRY.md) §4, a design that is not implemented). If a cache is added, a HIT on the same `(transform, parameters, input)` key would serve the receipt verbatim, INCLUDING the original `signed_at`. Then:
 
 - A response returned today may carry `signed_at` from hours or days ago. That is correct, not stale: the receipt asserts "I, the issuer, attested to this transform at the timestamp shown."
 - The receipt's `kid` MUST remain queryable in JWKS as long as cached responses can be returned with that kid. See `docs/RENDER_RECEIPT_FORMAT.md` §6 for rotation cadence.
@@ -227,7 +227,7 @@ Existing pre-T1 render receipts are NOT migrated automatically. They remain vali
 **A verified transform receipt DOES NOT PROVE:**
 
 1. **The factual truth of the output.** A `transform: "extract"` receipt does not prove the extracted tags are *correct* — only that the issuer extracted them. Truth claims about the output are the bench's NLI-audit's job (see `docs/SLIDER_CONTRACT.md` for the slider's preservation contract).
-2. **Freshness on cache HIT.** The receipt carries `signed_at` from the original miss; the consumer enforces freshness policy.
+2. **Freshness.** The receipt carries the `signed_at` of its signing (with a cache, the original miss; §1.4); the consumer enforces freshness policy.
 3. **Soundness of the transform implementation.** If a future bug in `transform: "extract"` produced empty tag sets, the receipt would still verify — what's signed is "this issuer ran this transform with these parameters and got this output," not "the implementation is correct."
 4. **That the input was unmodified before the transform.** `input_hash` proves what the issuer received; it does not prove the upstream chain of custody. Consumers who need that should use the evidence-chain layer (`docs/EVIDENCE_CHAIN.md`) to bind `input_hash` to a source byte range.
 5. **Freshness without an explicit window check.** Receipt is timestamped via `signed_at`, but a valid receipt captured at time T₁ can be re-presented later at T₂. See §6.2 for the receiver-policy replay-defense contract.
@@ -299,7 +299,7 @@ When `max_age_seconds` is set, the verifier rejects with `signed_at_out_of_windo
 
 `signed_at` is read with the instant grammar that revocation uses for `effective_revocation_at` ([RENDER_RECEIPT_FORMAT.md](RENDER_RECEIPT_FORMAT.md) §6.1), with integer-millisecond arithmetic, in Python and in the JS verifiers. Any other form, including a timezone-less time, is rejected with `signed_at_out_of_window`, so the reading of `signed_at` does not depend on the Python version or the machine's time zone.
 
-The error class is distinct from `signature_invalid` because the receipt is *cryptographically valid* — the caller has rejected it by policy. This matters operationally for incident response: `signature_invalid` points at tampering; `signed_at_out_of_window` points at a replay attempt, a legitimate cache HIT served past its freshness budget, or a `signed_at` not in the receipt timestamp form.
+The error class is distinct from `signature_invalid` because the receipt is *cryptographically valid* — the caller has rejected it by policy. This matters operationally for incident response: `signature_invalid` points at tampering; `signed_at_out_of_window` points at a replay attempt, an old receipt presented past its freshness budget, or a `signed_at` not in the receipt timestamp form.
 
 **Receiver-policy guidance:**
 

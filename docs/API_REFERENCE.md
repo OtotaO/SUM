@@ -566,7 +566,7 @@ RENDER_RECEIPT_REVOKED_KIDS = '{"schema": "sum.revoked_kids.v1", "issued_at": ".
 | `RENDER_CACHE` | KV binding | `/api/render` re-runs every call; `cache_status` is always `"miss"` |
 | `CF_AI_GATEWAY_BASE` | plaintext var | LLM calls go direct to provider instead of through the gateway |
 
-Generating an Ed25519 JWK pair: `scripts/cert/gen_render_keypair.ts` writes the private JWK to `/tmp/render_receipt_private.jwk` and the public JWKS to `/tmp/render_receipt_public.jwks`. Then:
+Generating an Ed25519 JWK pair: `node scripts/cert/gen_render_keypair.ts [kid]` (Node 22.18 or later, from the repo root) writes the private JWK to `/tmp/render_receipt_private.jwk` and the public JWKS to `/tmp/render_receipt_public.jwks`. Then:
 
 ```bash
 wrangler secret put RENDER_RECEIPT_SIGNING_JWK < /tmp/render_receipt_private.jwk

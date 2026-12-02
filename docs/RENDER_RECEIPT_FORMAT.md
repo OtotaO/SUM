@@ -317,7 +317,7 @@ The receipt is also a privacy-preserving alternative to logging full responses: 
 
 Rotation is the standard JWKS pattern:
 
-1. Generate a new keypair with `npx tsx scripts/cert/gen_render_keypair.ts <new-kid>`.
+1. Generate a new keypair with `node scripts/cert/gen_render_keypair.ts <new-kid>` (Node 22.18 or later, from the repo root).
 2. ADD the new public JWK to the existing JWKS — DO NOT replace. The JWKS now has two `keys[]` entries.
 3. Upload the new private JWK as the secret: `wrangler secret put RENDER_RECEIPT_SIGNING_JWK < /tmp/render_receipt_private.jwk`
 4. Update `RENDER_RECEIPT_SIGNING_KID` to the new kid.

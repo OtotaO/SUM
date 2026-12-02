@@ -22,7 +22,7 @@ The Ed25519 key under the active `kid` (currently `sum-render-2026-04-27-1`, ser
 **Containment.** Immediately:
 1. Rotate the signing key. Generate a new keypair locally:
    ```
-   npx tsx scripts/cert/gen_render_keypair.ts sum-render-<YYYY-MM-DD>-1
+   node scripts/cert/gen_render_keypair.ts sum-render-<YYYY-MM-DD>-1
    ```
 2. Upload the new private JWK as a Worker secret:
    ```
@@ -82,7 +82,7 @@ The `/.well-known/jwks.json` endpoint serves a JWKS that does not match the actu
 **Containment.**
 1. Fetch the current JWKS: `curl https://sum-demo.ototao.workers.dev/.well-known/jwks.json`.
 2. Confirm against the Worker secret (`wrangler secret list`) which kid is supposed to be active.
-3. If JWKS is missing the active kid: redeploy with the correct `RENDER_RECEIPT_PUBLIC_JWKS` value (the Worker reads this var at request time; redeploy isn't strictly required if the var was changed via `wrangler secret put`, but a redeploy provides a clean reset).
+3. If JWKS is missing the active kid: set the correct `RENDER_RECEIPT_PUBLIC_JWKS` value in `worker/wrangler.toml` `[vars]` and redeploy. It is a plain var, not a secret, so `wrangler secret put` does not change it, and a deploy replaces a value set in the dashboard.
 4. If JWKS contains a revoked kid: remove it from `RENDER_RECEIPT_PUBLIC_JWKS` and redeploy.
 
 **Revocation / correction.** Same as case 1's revocation/correction path once G3 ships. Until then, the JWKS contents are the entire revocation mechanism.
