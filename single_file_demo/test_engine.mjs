@@ -185,3 +185,17 @@ test('the committed v1 packet still verifies and reproduces (compatibility fixtu
   const r = await verifyReadingPacket(packet);
   assert.equal(r.selection, 'reproduced');
 });
+
+test('verifying a long packet is linear: 2 MB and about 40,000 passages check in seconds, not minutes', async () => {
+  const sentence = i => `Item ${i} covers topic ${i % 97} and area ${i % 89} with care. `;
+  let text = '';
+  for (let i = 0; text.length < 2_000_000; i++) text += sentence(i) + (i % 5 === 4 ? '\n\n' : '');
+  const { packet } = await packetFor(text);
+  const t0 = performance.now();
+  const r = await verifyReadingPacket(packet, { methods: {} });
+  const ms = performance.now() - t0;
+  assert.equal(r.spans, 'resolved');
+  assert.ok(packet.distillation.passages.length > 30000);
+  // The quadratic version took about 80 s here; the linear one takes well under a second.
+  assert.ok(ms < 15000, `span-level verification took ${Math.round(ms)} ms`);
+});

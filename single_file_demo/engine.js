@@ -94,10 +94,17 @@ function otherUnits(text, start, end) {
 const isInt = v => Number.isSafeInteger(v) && v >= 0;
 const splitsPair = (text, i) => i > 0 && i < text.length && /[\uD800-\uDBFF]/.test(text[i - 1]) && /[\uDC00-\uDFFF]/.test(text[i]);
 
-/** The text at a half-open UTF-16 span; with `quote`, also that it matches. */
-export function resolveSpan(text, { start, end, quote } = {}) {
+// A span is a non-empty half-open range inside the text that does not cut a surrogate pair. Constant
+// time, so a packet's every passage can be checked.
+function checkSpan(text, start, end) {
   if (!isInt(start) || !isInt(end) || start >= end || end > text.length) throw new EngineError('span_invalid', `Span [${start}, ${end}) is not a non-empty range inside the text.`);
   if (splitsPair(text, start) || splitsPair(text, end)) throw new EngineError('span_invalid', `Span [${start}, ${end}) cuts a character in half.`);
+}
+
+/** The text at a half-open UTF-16 span, with its offsets in code points and UTF-8 bytes (linear in the
+ * span's start); with `quote`, also that it matches. */
+export function resolveSpan(text, { start, end, quote } = {}) {
+  checkSpan(text, start, end);
   const value = text.slice(start, end);
   if (quote !== undefined && quote !== value) throw new EngineError('span_mismatch', `The text at [${start}, ${end}) is not the quoted text.`);
   return { text: value, utf16: [start, end], ...otherUnits(text, start, end) };
@@ -216,7 +223,7 @@ export async function verifyReadingPacket(packet, { methods = { [DISTILLER_ID]: 
   let prevEnd = 0;
   P.forEach((p, i) => {
     if (!Array.isArray(p) || p.length !== 3 || !isInt(p[2])) fail('span_invalid', `Passage ${i} is malformed.`);
-    resolveSpan(text, { start: p[0], end: p[1] });
+    checkSpan(text, p[0], p[1]);
     if (p[0] < prevEnd) fail('span_invalid', `Passage ${i} overlaps or precedes the one before it.`);
     prevEnd = p[1];
   });
@@ -230,10 +237,11 @@ export async function verifyReadingPacket(packet, { methods = { [DISTILLER_ID]: 
   });
   if (rec.depths[rec.depths.length - 1].count !== n) fail('depth_invalid', 'The last depth must be the full text.');
   if (!Array.isArray(rec.tags) || rec.tags.some(t => !isObj(t) || !isInt(t.passages))) fail('malformed', 'The tags are malformed.');
-  for (const t of rec.tags) resolveSpan(text, t);
+  for (const t of rec.tags) checkSpan(text, t.start, t.end);
   const reader = packet.reader;
   if (!isObj(reader) || !isInt(reader.depth_index) || reader.depth_index >= rec.depths.length || !Array.isArray(reader.choices)) fail('choice_invalid', 'The reader state is malformed.');
-  const seen = new Set();
+  const seen = new Set(), rankOf = new Int32Array(n);
+  rec.ranking.forEach((p, r) => { rankOf[p] = r; });
   for (const c of reader.choices) {
     if (!isObj(c) || !isInt(c.depth_index) || c.depth_index >= rec.depths.length || !isInt(c.passage) || c.passage >= n) fail('choice_invalid', 'A reader choice names no passage.');
     const [s, e] = P[c.passage];
@@ -241,7 +249,7 @@ export async function verifyReadingPacket(packet, { methods = { [DISTILLER_ID]: 
     const key = `${c.depth_index}:${c.passage}`;
     if (seen.has(key)) fail('choice_invalid', 'Two reader choices name the same passage at one depth.');
     seen.add(key);
-    const kept = rec.ranking.indexOf(c.passage) < rec.depths[c.depth_index].count;
+    const kept = rankOf[c.passage] < rec.depths[c.depth_index].count;
     if (!((c.choice === 'add' && !kept) || (c.choice === 'drop' && kept))) fail('choice_invalid', 'A reader choice does not change what the method keeps at its depth.');
   }
   let selection;

@@ -60,8 +60,16 @@ class Utf16Text:
             raise Refused("span_invalid", f"Span [{start}, {end}) cuts a character in half.")
         return self.units[2 * start : 2 * end].decode("utf-16-le")
 
-    def codepoint_offset(self, i: int) -> int:
-        return len(self.units[: 2 * i].decode("utf-16-le"))
+    def codepoint_offsets(self, positions: list[int]) -> dict[int, int]:
+        """Code point offsets of ascending UTF-16 positions, in one pass over the text."""
+        out: dict[int, int] = {}
+        cp = unit = 0
+        for target in sorted(set(positions)):
+            while unit < target:
+                unit += 2 if 0xD800 <= self._unit(unit) <= 0xDBFF else 1
+                cp += 1
+            out[target] = cp
+        return out
 
 
 def check(packet: Any, expect_sha256: str | None = None) -> dict[str, Any]:
@@ -166,13 +174,18 @@ def view(packet: dict[str, Any], depth: int) -> dict[str, Any]:
     count = rec["depths"][depth]["count"]
     rule = set(rec["ranking"][:count])
     choice = {(c["depth_index"], c["passage"]): c["choice"] for c in packet["reader"]["choices"]}
-    kept = []
+    chosen = []
     for i, (s, e, w) in enumerate(rec["passages"]):
         c = choice.get((depth, i))
         if (i in rule and c != "drop") or (i not in rule and c == "add"):
-            cs, ce = t.codepoint_offset(s), t.codepoint_offset(e)
-            assert text[cs:ce] == t.span(s, e)
-            kept.append({"index": i, "utf16": [s, e], "codepoints": [cs, ce], "words": w, "by_reader": c == "add", "text": text[cs:ce]})
+            chosen.append((i, s, e, w, c == "add"))
+    cp = t.codepoint_offsets([x for _, s, e, _, _ in chosen for x in (s, e)])
+    kept = []
+    for i, s, e, w, mine in chosen:
+        cs, ce = cp[s], cp[e]
+        if text[cs:ce] != t.span(s, e):
+            raise Refused("span_invalid", f"Passage {i} reads differently in code points and UTF-16 units.")
+        kept.append({"index": i, "utf16": [s, e], "codepoints": [cs, ce], "words": w, "by_reader": mine, "text": text[cs:ce]})
     return {"depth": depth, "label": rec["depths"][depth]["label"], "kept": kept}
 
 
