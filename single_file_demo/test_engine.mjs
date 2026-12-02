@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import {
   ingest, resolveSpan, readingView, fitWithin, makeReadingPacket, verifyReadingPacket, openReadingPacket,
   distillRecord, expandRecord, normalizeNewlines, EngineError, MAX_READING_CHARS, READING_SCHEMA, NEWLINES_ID, UTF8_DECODE_ID,
+  compare, describeComparison, leftBehind, sha256Text,
 } from './engine.js';
 import { distill } from './distiller.js';
 
@@ -198,4 +199,68 @@ test('verifying a long packet is linear: 2 MB and about 40,000 passages check in
   assert.ok(packet.distillation.passages.length > 30000);
   // The quadratic version took about 80 s here; the linear one takes well under a second.
   assert.ok(ms < 15000, `span-level verification took ${Math.round(ms)} ms`);
+});
+
+// ---- Sentinel ---------------------------------------------------------------------------------
+
+test('compare: an unchanged candidate is no difference found, never "faithful"; a changed one names spans in both texts', async () => {
+  const src = 'The tenant must pay $1,200 by 5 March unless the landlord agrees otherwise. Pets are not allowed.';
+  const same = await compare(src, src);
+  assert.equal(same.verdict, 'no-difference-found-by-these-checks');
+  assert.equal(same.status, 'complete');
+  assert.deepEqual(same.support, { candidate_sentences: 2, literal: 2, changed: 0, not_found: 0 });
+  assert.doesNotMatch(describeComparison(same), /faithful\./);
+  assert.match(describeComparison(same), /not evidence the candidate is faithful/);
+  const changed = await compare(src, 'The tenant may pay $1,200 by 5 March. Pets are allowed.');
+  assert.equal(changed.verdict, 'differences-found');
+  const modal = changed.findings.find(f => f.kind === 'detail-changed' && f.source?.text === 'must');
+  assert.equal(modal.candidate.text, 'may');
+  assert.equal(src.slice(modal.source.start, modal.source.end), 'must');
+  assert.ok(changed.findings.some(f => f.kind === 'detail-missing' && f.category === 'exception'));
+  assert.equal(changed.inputs.source_sha256, await sha256Text(src));
+});
+
+test('compare: protected details are required, checked at any length, and an empty candidate is a finding', async () => {
+  const src = 'Payment is due on 12 March. Late fees are $50.';
+  const r = await compare(src, '', { protect: ['12 March'] });
+  assert.equal(r.verdict, 'differences-found');
+  assert.ok(r.findings.some(f => f.kind === 'candidate-empty' && !f.advisory));
+  const p = r.findings.find(f => f.kind === 'protected-missing');
+  assert.equal(p.advisory, false);
+  assert.deepEqual([p.source.start, p.source.end], [18, 26]);
+  const ok = await compare(src, 'Pay by  12\nMarch; late fees are $50.', { protect: ['12 March'] });
+  assert.equal(ok.survival.protected_missing, 0);
+  await assert.rejects(compare(src, 'x', { protect: [' '] }), e => e.code === 'usage');
+});
+
+test('compare: a text over the check limit is not-checked, never a pass, and protected details are still checked', async () => {
+  const big = 'The fee is due. '.repeat(7000);
+  const r = await compare(big, 'The fee is due.');
+  assert.equal(r.status, 'incomplete');
+  assert.equal(r.verdict, 'not-checked');
+  assert.equal(r.checks.sentences, 'not-performed');
+  assert.match(describeComparison(r), /^Not checked/);
+  const q = await compare(big, 'Nothing.', { protect: ['The fee is due.'] });
+  assert.equal(q.verdict, 'differences-found');
+  assert.equal(q.status, 'incomplete');
+});
+
+test('compare: a sentence in the candidate with no source sentence is reported as such', async () => {
+  const r = await compare('The office opens at 9.', 'The office opens at 9. Parking is free for all visitors.');
+  assert.equal(r.support.not_found, 1);
+  assert.ok(r.findings.some(f => f.kind === 'candidate-sentence-not-in-source' && /Parking/.test(f.candidate.text)));
+});
+
+test('leftBehind: the lease summary leaves out the correction, and says which details it holds', async () => {
+  const lease = readFileSync(new URL('../fixtures/reading_packets/lease.md', import.meta.url), 'utf8');
+  const rec = distillRecord(lease);
+  const lb = leftBehind(lease, rec, 0);
+  assert.equal(lb.status, 'complete');
+  const corr = lb.passages.find(p => lease.slice(p.start, p.end).includes('12 March'));
+  assert.ok(corr, 'the correction is left out at the first depth');
+  const date = corr.details.find(d => d.category === 'date' && d.text.startsWith('12 March'));
+  assert.equal(lease.slice(date.start, date.end), date.text);
+  // Keeping it with a reader choice removes it from the list.
+  const after = leftBehind(lease, rec, 0, [{ depth_index: 0, passage: corr.index, start: corr.start, end: corr.end, choice: 'add' }]);
+  assert.ok(!after.passages.some(p => p.index === corr.index));
 });

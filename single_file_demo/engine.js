@@ -9,10 +9,16 @@
 //   fitWithin(text, record, {words, pins, hard}) pinned passages first, then the ranking, in a budget
 //   resolveSpan(text, span)           the quoted text at a span, with its offsets in three units
 //   makeReadingPacket / verifyReadingPacket     export and import
+//   leftBehind(text, record, depth, choices)    left-out passages that hold a number, date, negation,
+//                                     modal, condition, exception or name
+//   compare(source, candidate, {protect})       Sentinel: what in a candidate is not literally in the
+//                                     source, and which source details do not survive, as findings
 //
 // Offsets count UTF-16 code units of the text after ingest (the unit of JavaScript strings and of
 // textarea selections). resolveSpan also reports Unicode code points and UTF-8 bytes.
 import { distillRecord, expandRecord, DISTILLER_ID } from './distiller.js';
+import { compareTexts, MAX_REVIEW_CHARS } from './review_packet.js';
+import { detailFlags, extractDetails, DETAIL_FLAGS_ID } from './detail_flags.js';
 
 export { distillRecord, expandRecord, DISTILLER_ID };
 
@@ -271,4 +277,122 @@ export async function verifyReadingPacket(packet, { methods = { [DISTILLER_ID]: 
 export function openReadingPacket(packet) {
   return { text: packet.source.text, distilled: expandRecord(packet.source.text, packet.distillation), record: packet.distillation,
     depthIndex: packet.reader.depth_index, choices: packet.reader.choices, source: packet.source };
+}
+
+// ---- what a depth leaves out ---------------------------------------------------------------------
+
+const DETAIL_LISTS = ['dates', 'numbers', 'modals', 'negations', 'qualifiers', 'names'];
+
+/**
+ * The passages a depth leaves out that hold a detail the lexical checks recognise (a number, date,
+ * negation, modal, condition, exception or name), with each detail's exact span in the text. A passage
+ * with none of these may still matter: this is a pointer for the reader, not a judgment of importance.
+ * Passages too long for the detail checks are listed as unchecked, never as clear.
+ */
+export function leftBehind(text, record, depthIndex, choices = []) {
+  const view = readingView(text, record, depthIndex, choices);
+  const passages = [], unchecked = [];
+  for (const p of view.left_out) {
+    if (p.end - p.start > MAX_REVIEW_CHARS) { unchecked.push({ index: p.index, start: p.start, end: p.end }); continue; }
+    const d = extractDetails(p.text), details = [];
+    for (const list of DETAIL_LISTS) for (const it of d[list]) details.push({ category: it.category, start: p.start + it.start, end: p.start + it.end, text: it.text });
+    if (details.length) passages.push({ index: p.index, start: p.start, end: p.end, state: p.state, details: details.sort((a, b) => a.start - b.start) });
+  }
+  return { method: DETAIL_FLAGS_ID, depth_index: depthIndex, label: view.label, left_out: view.left_out.length,
+    with_details: passages.length, status: unchecked.length ? 'incomplete' : 'complete', unchecked, passages };
+}
+
+// ---- Sentinel: compare a candidate with its source ---------------------------------------------
+
+export const SENTINEL_RESULT = 'sum.sentinel_result.v1';
+export const SENTINEL_METHOD = 'sum.sentinel.lexical_v1';
+export const SENTINEL_SCOPE = 'Lexical checks only. Support: a candidate sentence counts as supported only when the same sentence appears in the source; a reworded sentence is reported as changed, not as wrong. Survival: numbers, dates, negations, modals, conditions, exceptions and names found in the source are looked for in the candidate, and each protected detail must appear in it exactly. These checks do not measure entailment, meaning or accuracy: a finding is a place to look, and no finding is not evidence that the candidate is faithful. A check that was not performed is listed and makes the result not-checked, never a pass.';
+
+const normSpace = t => t.replace(/\s+/g, ' ').trim();
+const spanOf = (text, s) => (s ? { start: s.start, end: s.end, text: text.slice(s.start, s.end) } : null);
+
+/**
+ * Compare a candidate (a summary or rewrite) with its source, in two directions with their own
+ * denominators: support (candidate sentences found literally in the source) and survival (source
+ * details found in the candidate, and every protected detail present verbatim).
+ * @param {string} source
+ * @param {string} candidate
+ * @param {object} [opts]
+ * @param {string[]} [opts.protect] details that must appear in the candidate exactly (whitespace-normalised)
+ */
+export async function compare(source, candidate, { protect = [] } = {}) {
+  if (typeof source !== 'string' || typeof candidate !== 'string') throw new EngineError('usage', 'Source and candidate must be strings.');
+  if (!isWellFormed(source) || !isWellFormed(candidate)) throw new EngineError('malformed_text', 'A text holds an unpaired surrogate.');
+  if (!Array.isArray(protect) || protect.some(x => typeof x !== 'string' || !normSpace(x))) throw new EngineError('usage', 'Protected details must be non-empty strings.');
+  source = normalizeNewlines(source); candidate = normalizeNewlines(candidate);
+  const findings = [], checks = {}, incomplete = [];
+  const support = { candidate_sentences: null, literal: null, changed: null, not_found: null };
+  const survival = { source_details: null, missing: null, changed: null, protected: protect.length, protected_missing: 0 };
+
+  // Protected details: always checked, whatever the length.
+  const cand = normSpace(candidate);
+  for (const x of protect) {
+    if (cand.includes(normSpace(x))) continue;
+    survival.protected_missing++;
+    const at = source.indexOf(x);
+    findings.push({ kind: 'protected-missing', category: 'protected', advisory: false, source: at >= 0 ? { start: at, end: at + x.length, text: x } : null, candidate: null, detail: x });
+  }
+  checks.protected = protect.length ? 'performed' : 'none-declared';
+  if (!cand) findings.push({ kind: 'candidate-empty', category: 'empty', advisory: false, source: null, candidate: null });
+
+  const tooLong = source.length > MAX_REVIEW_CHARS || candidate.length > MAX_REVIEW_CHARS;
+  if (tooLong) {
+    checks.sentences = checks.details = 'not-performed';
+    incomplete.push(`A text is over ${MAX_REVIEW_CHARS.toLocaleString('en-US')} characters, the limit of the sentence and detail checks; split it into sections.`);
+  } else {
+    try {
+      const rows = compareTexts(source, candidate).rows;
+      support.candidate_sentences = rows.filter(r => r.output).length;
+      support.literal = rows.filter(r => r.kind === 'verbatim').length;
+      support.changed = rows.filter(r => r.kind === 'changed-candidate').length;
+      support.not_found = rows.filter(r => r.kind === 'output-unmatched').length;
+      for (const r of rows) {
+        if (r.kind === 'verbatim') findings.push({ kind: 'supported-literal', advisory: true, source: spanOf(source, r.source), candidate: spanOf(candidate, r.output) });
+        else if (r.kind === 'changed-candidate') findings.push({ kind: 'sentence-changed', advisory: true, source: spanOf(source, r.source), candidate: spanOf(candidate, r.output) });
+        else if (r.kind === 'output-unmatched') findings.push({ kind: 'candidate-sentence-not-in-source', advisory: true, source: null, candidate: spanOf(candidate, r.output) });
+        else findings.push({ kind: 'source-sentence-not-in-candidate', advisory: true, source: spanOf(source, r.source), candidate: null });
+      }
+      checks.sentences = 'performed';
+    } catch (e) { checks.sentences = 'not-performed'; incomplete.push(e.message); }
+    try {
+      const d = extractDetails(source);
+      survival.source_details = DETAIL_LISTS.reduce((a, k) => a + d[k].length, 0);
+      const flags = detailFlags(source, candidate).flags;
+      survival.missing = flags.filter(f => f.kind === 'missing').length;
+      survival.changed = flags.filter(f => f.kind === 'changed').length;
+      for (const f of flags) findings.push({ kind: `detail-${f.kind}`, category: f.category, advisory: true, source: spanOf(source, f.source), candidate: spanOf(candidate, f.output) });
+      checks.details = 'performed';
+    } catch (e) { checks.details = 'not-performed'; incomplete.push(e.message); }
+  }
+  const status = incomplete.length ? 'incomplete' : 'complete';
+  const differences = findings.filter(f => f.kind !== 'supported-literal');
+  const verdict = differences.length ? 'differences-found' : status === 'complete' ? 'no-difference-found-by-these-checks' : 'not-checked';
+  return {
+    schema: SENTINEL_RESULT, method: SENTINEL_METHOD, detail_method: DETAIL_FLAGS_ID, scope: SENTINEL_SCOPE,
+    inputs: { source_sha256: await sha256Text(source), candidate_sha256: await sha256Text(candidate), protect },
+    status, verdict, checks, incomplete_reasons: incomplete, support, survival, findings,
+  };
+}
+
+/** A short plain-text account of a compare() result, for a person. */
+export function describeComparison(r) {
+  const lines = [];
+  lines.push({ 'differences-found': 'Differences found by the lexical checks.', 'no-difference-found-by-these-checks': 'No difference found by these lexical checks. That is not evidence the candidate is faithful: rewording, entailment and meaning are not checked.', 'not-checked': 'Not checked: a required check could not run, so this is not a pass.' }[r.verdict]);
+  if (r.status === 'incomplete') for (const why of r.incomplete_reasons) lines.push(`Incomplete: ${why}`);
+  const s = r.support, v = r.survival;
+  if (s.candidate_sentences !== null) lines.push(`Support: ${s.literal} of ${s.candidate_sentences} candidate sentences appear literally in the source; ${s.changed} are reworded versions of a source sentence; ${s.not_found} have no close source sentence.`);
+  if (v.source_details !== null) lines.push(`Survival: of ${v.source_details} details found in the source, ${v.missing} were not found in the candidate and ${v.changed} differ there.`);
+  if (v.protected) lines.push(`Protected: ${v.protected - v.protected_missing} of ${v.protected} protected details appear exactly.`);
+  const show = r.findings.filter(f => f.kind !== 'supported-literal' && f.kind !== 'sentence-changed' && f.kind !== 'source-sentence-not-in-candidate');
+  for (const f of show.slice(0, 40)) {
+    const where = [f.source && `source [${f.source.start}, ${f.source.end}) "${f.source.text.slice(0, 80)}"`, f.candidate && `candidate [${f.candidate.start}, ${f.candidate.end}) "${f.candidate.text.slice(0, 80)}"`].filter(Boolean).join(' -> ');
+    lines.push(`- ${f.kind}${f.category ? ` (${f.category})` : ''}${f.advisory ? '' : ', required'}: ${where || f.detail || ''}`);
+  }
+  if (show.length > 40) lines.push(`... and ${show.length - 40} more findings in the JSON result.`);
+  return lines.join('\n');
 }
