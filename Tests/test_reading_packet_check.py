@@ -138,3 +138,28 @@ def test_node_recomputes_the_selection_python_cannot():
     assert r.returncode == 0, r.stderr
     assert json.loads(r.stdout)["selection"] == "reproduced"
     assert rpc.check(copy.deepcopy(_packet()))["selection"] == "not-recomputed"
+
+
+@needs_node
+def test_cli_compare_exit_codes_distinguish_found_from_not_checked(tmp_path):
+    lease = REPO / "fixtures" / "reading_packets" / "lease.md"
+    same = _node("compare", str(lease), "--candidate", str(lease), "--json")
+    assert same.returncode == 0, same.stderr
+    assert json.loads(same.stdout)["verdict"] == "no-difference-found-by-these-checks"
+    stale = tmp_path / "stale.txt"
+    stale.write_text("The tenant pays $1,200 rent by 5 March 2027.\n", "utf-8")
+    found = _node("compare", str(lease), "--candidate", str(stale), "--protect", "12 March 2027", "--json")
+    assert found.returncode == 1
+    r = json.loads(found.stdout)
+    assert any(f["kind"] == "protected-missing" and f["source"]["text"] == "12 March 2027" for f in r["findings"])
+    big = tmp_path / "big.txt"
+    big.write_text("The fee is due. " * 7000, "utf-8")
+    not_checked = _node("compare", str(big), "--candidate", str(stale))
+    assert not_checked.returncode == 3
+    assert not_checked.stdout.startswith("Not checked")
+
+
+@needs_node
+def test_sentinel_regression_has_no_drift():
+    r = subprocess.run([NODE, str(REPO / "scripts" / "sentinel_eval.mjs"), "--check"], capture_output=True, text=True, timeout=300, check=False)
+    assert r.returncode == 0, r.stdout + r.stderr

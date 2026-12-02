@@ -8,10 +8,14 @@
 //   node scripts/sum_read.mjs export <file> --out PACKET [--depth N] [--keep START:END]... [--drop START:END]... [--created-at ISO]
 //   node scripts/sum_read.mjs verify <packet> [--json]
 //   node scripts/sum_read.mjs view   <packet> [--depth N] [--json]
+//   node scripts/sum_read.mjs left-out <file> [--depth N] [--json]
+//   node scripts/sum_read.mjs compare <source> --candidate FILE [--protect TEXT]... [--json]
 //
 // <file> is plain text or Markdown, read as UTF-8 (HTML needs the page's HTML-to-text step). Spans are
-// half-open UTF-16 offsets into the text after ingest, as `read` prints them. Exit status: 0 done,
-// 1 a verification failed or a hard budget is infeasible, 2 bad input or usage.
+// half-open UTF-16 offsets into the text after ingest, as `read` prints them. Exit status: 0 done (for
+// compare: no difference found by its lexical checks, which is not a finding of faithfulness), 1 a
+// verification failed, a hard budget is infeasible, or compare found differences, 2 bad input or usage,
+// 3 compare could not run a required check (not checked, never a pass).
 import { readFileSync, writeFileSync } from 'node:fs';
 import { basename } from 'node:path';
 
@@ -21,6 +25,7 @@ process.removeAllListeners('warning');
 process.on('warning', w => { if (w.code !== 'MODULE_TYPELESS_PACKAGE_JSON') console.error(`${w.name}: ${w.message}`); });
 const {
   ingest, distillRecord, readingView, fitWithin, resolveSpan, makeReadingPacket, verifyReadingPacket, openReadingPacket, EngineError,
+  leftBehind, compare, describeComparison,
 } = await import('../single_file_demo/engine.js');
 
 const USAGE = readFileSync(new URL(import.meta.url)).toString().split('\n').filter(l => l.startsWith('//   node ')).map(l => l.slice(3)).join('\n');
@@ -28,11 +33,11 @@ const TYPES = { '.md': 'text/markdown', '.markdown': 'text/markdown', '.txt': 't
 
 function parse(argv) {
   const [cmd, target, ...rest] = argv;
-  const opts = { keep: [], drop: [], pin: [] };
+  const opts = { keep: [], drop: [], pin: [], protect: [] };
   for (let i = 0; i < rest.length; i++) {
     const a = rest[i];
     if (a === '--json' || a === '--hard') opts[a.slice(2)] = true;
-    else if (['--depth', '--words', '--out', '--created-at', '--keep', '--drop', '--pin'].includes(a)) {
+    else if (['--depth', '--words', '--out', '--created-at', '--keep', '--drop', '--pin', '--candidate', '--protect'].includes(a)) {
       const v = rest[++i];
       if (v === undefined) throw new EngineError('usage', `${a} needs a value.`);
       const key = a.slice(2).replace('-a', 'A');
@@ -110,6 +115,17 @@ async function main() {
       const o = openReadingPacket(packet);
       printView(o.text, o.record, opts.depth === undefined ? o.depthIndex : intArg(opts.depth, '--depth'), o.choices, opts.json);
     }
+  } else if (cmd === 'left-out') {
+    const source = await load(target);
+    const depth = opts.depth === undefined ? 0 : intArg(opts.depth, '--depth');
+    const r = leftBehind(source.text, distillRecord(source.text), depth);
+    out(opts.json, r, `Depth ${depth}, "${r.label}", leaves out ${r.left_out} passages; ${r.with_details} hold a number, date, negation, modal, condition, exception or name${r.status === 'incomplete' ? ` (${r.unchecked.length} too long to check)` : ''}. A passage without one may still matter.\n\n${r.passages.map(p => `[${p.start}-${p.end}] ${p.details.map(d => `${d.category} "${d.text}"`).join(', ')}\n    ${source.text.slice(p.start, p.end).slice(0, 200)}`).join('\n')}`);
+  } else if (cmd === 'compare') {
+    if (!opts.candidate) throw new EngineError('usage', 'compare needs --candidate FILE.');
+    const [source, candidate] = [await load(target), await load(opts.candidate)];
+    const r = await compare(source.text, candidate.text, { protect: opts.protect });
+    out(opts.json, r, describeComparison(r));
+    process.exitCode = { 'differences-found': 1, 'not-checked': 3 }[r.verdict] ?? 0;
   } else throw new EngineError('usage', `Unknown command ${cmd}.`);
 }
 
