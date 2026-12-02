@@ -21,8 +21,10 @@ export const READING_SCHEMA = 'sum.reading_packet.v1';
 export const UTF8_DECODE_ID = 'sum.utf8_decode.v1';
 export const HTML_TEXT_ID = 'sum.html_text.v1';
 export const NEWLINES_ID = 'sum.newlines_lf.v1';
-// Measured on an M3 Pro in Chrome 158 and Node 22: a 24.6 million character text distils, draws,
-// exports and reopens in a few seconds each. Larger inputs are refused rather than attempted.
+// Measured on an M3 Pro (Chrome 158 headless, Node 22.22): at 4.9 million characters each page step
+// (distil and draw, export, verify, reopen) takes at most 1.9 s; at 24.6 million, distil and draw 4.6 s,
+// export 0.7 s, verify 10.9 s and reopen 4.0 s, with the page busy meanwhile, and Node verifies the
+// 44 MB packet in 3.3 s using 622 MB. Larger inputs are refused rather than attempted.
 export const MAX_READING_CHARS = 25_000_000;
 
 export const READING_SCOPE = 'A reading packet carries a text, the passages a deterministic method picked from it at each depth, and the reader\'s own keep and leave-out choices. It is unsigned: its hash shows only that the text was not changed after the hash was taken, not who made the packet. Every passage is a span of the included text. Which passages a depth keeps is a word-coverage heuristic; it does not measure importance, meaning or accuracy, and a passage left out may matter more than one kept.';
