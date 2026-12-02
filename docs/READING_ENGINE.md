@@ -40,7 +40,7 @@ scripts/memory/test_harness.mjs`, and `node scripts/sentinel_eval.mjs --check` (
   the selection, and the Python checker says it did not. Packets are closed: an unknown field at any level is
   refused (`field_unknown`), so nothing unchecked rides along. Files must be UTF-8 JSON without a byte order mark;
   every verifier reads at most 128 MiB by default, a cap rather than a measured capacity: the page was not timed on
-  packets near it (Node and Python take `--max-bytes`; `export` says when a packet is larger). On every tested case both runtimes refuse the same packets with the same code; for a number longer than 4,300 digits or nesting deeper than
+  packets near it (Node and Python take `--max-bytes`; `export` says when a packet is larger). On every tested case both runtimes refuse the same packets with the same code; for an integer longer than 4,300 digits or nesting deeper than
   Python's recursion limit, Python refuses at parsing (`malformed`) where Node may give a later code. Reopening draws the stored
   record after verification; when the verifier does not have the method, the page and `view` say the depths,
   names and word counts are the packet's claims, not computed there.

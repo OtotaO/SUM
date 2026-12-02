@@ -365,9 +365,12 @@ function findBounded(hay, needle) {
   const DIGIT = /\p{N}/u, headDigit = DIGIT.test(needle[0]), tailDigit = DIGIT.test(needle[needle.length - 1]);
   for (let at = hay.indexOf(needle); at >= 0; at = hay.indexOf(needle, at + 1)) {
     const end = at + needle.length, before = at > 0 ? hay[at - 1] : '', after = hay[end] || '';
-    // A number continues through a separator followed by a digit: "$50" is not in "$50,000" or "$50.75",
-    // and "200" is not in "1,200".
-    const numberGoesOn = (tailDigit && /[.,]/.test(after) && DIGIT.test(hay[end + 1] || '')) || (headDigit && /[.,]/.test(before) && DIGIT.test(hay[at - 2] || ''));
+    // A number goes on through a thousands group or a decimal part: "$50" is not in "$50,000" or "$50.75", and
+    // "200" is not in "1,200". A comma before anything but exactly three digits (a list: "10,15", "1,2,3") and a
+    // dot inside a dotted date ("12.03.2027") do not join numbers.
+    const rest = hay.slice(end, end + 12), lead = hay.slice(Math.max(0, at - 12), at);
+    const numberGoesOn = tailDigit && (/^,\d{3}(?!\d)/.test(rest) || (/^\.\d/.test(rest) && !/^\.\d+\.\d/.test(rest)))
+      || headDigit && /\d,$/.test(lead) && /^\d{3}(?!\d)/.test(hay.slice(at, at + 4));
     if (!numberGoesOn && (!headWord || !before || !WORDISH.test(before)) && (!tailWord || !after || !WORDISH.test(after))) return at;
   }
   return -1;

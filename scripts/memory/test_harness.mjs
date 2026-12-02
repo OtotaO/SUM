@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { writeFileSync, mkdtempSync } from 'node:fs';
+import { writeFileSync, mkdtempSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -85,7 +85,7 @@ test('score: every question is scored, an unanswered one is wrong, an unknown id
   assert.equal(spawnSync(process.execPath, [harness, 'score', write('good.json', { q1: LABELLED[0][3], q2: LABELLED[10][3] })]).status, 0);
 });
 
-test('run: a scripted command goes through every stage, each in a fresh empty directory (files it writes do not carry over); replies are recorded and a bad reply is an error', () => {
+test('run: a scripted command goes through every stage, each in a fresh empty working directory (files it writes there do not carry over); replies are recorded and a bad reply is an error', () => {
   const agent = `node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const r=JSON.parse(s);const fs=require('fs');const m=(r.memory||[]).concat([r.stage.kind, fs.readdirSync('.').length]);fs.writeFileSync('notes.txt', 'x');process.stdout.write(r.stage_index===2&&r.task==='vendor-choice'?'null':JSON.stringify({memory:m,answer:'no answer',usage:{input_tokens:1,output_tokens:1}}))})"`;
   const dir = mkdtempSync(path.join(tmpdir(), 'sum-harness-run-'));
   const out = path.join(dir, 'run.json');
@@ -99,4 +99,15 @@ test('run: a scripted command goes through every stage, each in a fresh empty di
   assert.ok(run.episodes[0].replies.every(x => x.reply.memory.every(v => typeof v !== 'number' || v === 0)), 'each stage ran in a fresh, empty working directory');
   assert.ok(!run.episodes[0].replies.some(x => JSON.stringify(x.reply).includes('noise')), 'no stage is labelled as noise');
   assert.equal(run.episodes[1].errors, 1);
+});
+
+test('run: an agent that leaves a read-only directory does not end the run', () => {
+  const agent = `node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const fs=require('fs');fs.mkdirSync('d');fs.writeFileSync('d/f','x');fs.chmodSync('d',0o500);process.stdout.write(JSON.stringify({memory:null,answer:'x',usage:{input_tokens:1,output_tokens:1}}))})"`;
+  const dir = mkdtempSync(path.join(tmpdir(), 'sum-harness-ro-'));
+  const out = path.join(dir, 'run.json');
+  const r = spawnSync(process.execPath, [harness, 'run', '--agent', agent, '--condition', 'rolling-summary', '--out', out], { encoding: 'utf8', env: { ...process.env, TMPDIR: dir } });
+  assert.equal(r.status, 0, r.stderr);
+  const run = JSON.parse(spawnSync('cat', [out], { encoding: 'utf8' }).stdout);
+  assert.deepEqual(run.episodes.map(e => [e.calls, e.warnings.length]), [[6, 0], [6, 0]]);
+  assert.deepEqual(readdirSync(dir).filter(n => n.startsWith('sum-memory-agent-')), []);
 });

@@ -326,7 +326,13 @@ def main(argv: list[str] | None = None) -> int:
         print(f"ERROR ({type(e).__name__}): {e}", file=sys.stderr)
         return 2
     if a.json:
-        print(json.dumps({"ok": True, **result, **({"view": shown} if shown else {})}, ensure_ascii=False, indent=2))
+        doc = {"ok": True, **result, **({"view": shown} if shown else {})}
+        out = json.dumps(doc, ensure_ascii=False, indent=2)
+        try:
+            out.encode("utf-8")
+        except UnicodeEncodeError:  # a lone surrogate (which JavaScript accepts) is written as a \u escape
+            out = json.dumps(doc, ensure_ascii=True, indent=2)
+        print(out)
     else:
         print("Checked in Python: the text matches its hash and every passage, tag and reader choice is a span of it; the selection was not recomputed (JavaScript-only method). The packet is unsigned.")
         print(json.dumps(result, indent=2))

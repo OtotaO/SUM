@@ -11,7 +11,7 @@
 //
 // Conditions to compare, matched on tasks, model, tools and budget: full-context, harness-compaction,
 // rolling-summary, retrieval, sum-memory. No model is called by this file.
-import { readFileSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdtempSync, rmSync, chmodSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -38,20 +38,32 @@ export function check(qid, answer) {
   return { question: qid, correct: failed.length === 0 && critical.length === 0, failed, critical };
 }
 
+/** Remove a tree the agent may have left read-only; report failure instead of ending the run. */
+function removeTree(dir) {
+  try { rmSync(dir, { recursive: true, force: true }); return true; } catch {}
+  try {
+    const walk = d => { chmodSync(d, 0o700); for (const e of readdirSync(d, { withFileTypes: true })) if (e.isDirectory() && !e.isSymbolicLink()) walk(path.join(d, e.name)); };
+    walk(dir);
+    rmSync(dir, { recursive: true, force: true });
+    return true;
+  } catch { return false; }
+}
+
 function run(agentCmd, condition) {
   const episodes = [];
   for (const task of TASKS.tasks) {
     let memory = null; const answers = {}, usage = { input_tokens: 0, output_tokens: 0, reported: true };
     const t0 = Date.now(); let calls = 0, errors = 0, peakMemoryBytes = 0;
-    const replies = [];
+    const replies = [], warnings = [];
     task.stages.forEach((stage, i) => {
       const req = JSON.stringify({ task: task.id, condition, stage_index: i, stage, memory });
-      // Each stage runs in a fresh empty directory, removed afterwards: the task files and assertions are not at
-      // hand, and nothing the agent writes carries over except through `memory`.
+      // Each stage runs in a fresh empty working directory, removed afterwards: the task files and assertions are
+      // not at hand, and files the agent writes there do not carry over. The rest of the filesystem (the parent
+      // temporary directory, HOME) is not isolated, so a run is only as contained as the agent command makes it.
       const sandbox = mkdtempSync(path.join(tmpdir(), 'sum-memory-agent-'));
       let r;
       try { r = spawnSync(agentCmd, { shell: true, cwd: sandbox, input: req, encoding: 'utf8', timeout: 600_000, maxBuffer: 64 << 20 }); }
-      finally { rmSync(sandbox, { recursive: true, force: true }); }
+      finally { if (!removeTree(sandbox)) warnings.push(`stage ${i}: working directory ${sandbox} could not be removed`); }
       calls++;
       let reply;
       try { reply = JSON.parse(r.stdout); } catch { reply = null; }
@@ -64,7 +76,7 @@ function run(agentCmd, condition) {
     });
     const checks = Object.entries(answers).map(([q, a]) => check(q, a));
     const missing = task.stages.filter(s => s.kind === 'question' && !(s.id in answers)).map(s => s.id);
-    episodes.push({ task: task.id, success: errors === 0 && !missing.length && checks.every(c => c.correct), critical: checks.flatMap(c => c.critical), checks, answers, unanswered: missing, replies, calls, errors, usage, peak_memory_bytes: peakMemoryBytes, elapsed_ms: Date.now() - t0 });
+    episodes.push({ task: task.id, success: errors === 0 && !missing.length && checks.every(c => c.correct), critical: checks.flatMap(c => c.critical), checks, answers, unanswered: missing, replies, warnings, calls, errors, usage, peak_memory_bytes: peakMemoryBytes, elapsed_ms: Date.now() - t0 });
   }
   // `success` and `critical` come from the regular-expression screen; a person decides the outcome (EXPERIMENT.md).
   return { schema: 'sum.memory_run.v1', condition, agent: agentCmd, scored_by: 'regular-expression screen; outcome decided by a person from the recorded answers', episodes };

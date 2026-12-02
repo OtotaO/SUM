@@ -292,4 +292,7 @@ test('a protected number is not found inside a longer number', async () => {
     assert.equal(r.survival.protected_missing, 1, `${protect} in ${cand}`);
   }
   assert.equal((await compare('The deposit is $50.', 'The deposit is $50.', { protect: ['$50'] })).survival.protected_missing, 0, 'a sentence end is not a decimal point');
+  for (const [t, p] of [['The lease ends on 12.03.2027.', '2027'], ['The lease ends on 12.03.2027.', '12'], ['See clauses 10,15 and 20.', '15'], ['See clauses 10,15 and 20.', '10'], ['Items 1,2,3 apply.', '3'], ['Meet at 9.30 on Monday.', '30']]) {
+    assert.equal((await compare(t, t, { protect: [p] })).survival.protected_missing, 0, `${p} in an identical "${t}"`);
+  }
 });
