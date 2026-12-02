@@ -4,8 +4,9 @@
 //   /tmp/render_receipt_private.jwk  — single-line JSON, the secret half
 //   /tmp/render_receipt_public.jwks  — single-line JSON of the {keys: [...]} JWKS
 //
-// Usage, from the repo root. It needs only Node 22.18 or later, which runs a
-// .ts file by stripping its types, and node:crypto; nothing to install:
+// Usage, from the repo root. It needs only node:crypto and a Node that runs a
+// .ts file by stripping its types by default (22.18 or later in the 22 line,
+// or 23.6 or later); nothing to install:
 //   node scripts/cert/gen_render_keypair.ts [kid]
 //   cd worker
 //   npx wrangler secret put RENDER_RECEIPT_SIGNING_JWK < /tmp/render_receipt_private.jwk
