@@ -1746,8 +1746,10 @@ test('a text, Markdown or HTML file opens into the original box and reads at dep
   const p = await page();
   try {
     assert.equal(p.$('prose-file-btn').hidden, false);
+    // A real File has both; the page reads the bytes. Each fake gives the bytes of its text as UTF-8.
+    const withBytes = file => ({ ...file, arrayBuffer: async () => new TextEncoder().encode(await file.text()).buffer });
     const open = file => {
-      Object.defineProperty(p.$('prose-file'), 'files', { value: [file], configurable: true });
+      Object.defineProperty(p.$('prose-file'), 'files', { value: [withBytes(file)], configurable: true });
       p.$('prose-file').dispatchEvent(new p.window.Event('change'));
     };
     open({ name: 'lease.html', type: 'text/html', text: async () => '<html><head><title>Ignored</title><style>p{}</style></head><body><h1>Lease</h1><p>Alice may   cancel with notice.</p><p hidden>Hidden note.</p><div aria-hidden="true">Icon</div><script>steal()</script><ul><li>Rent is due monthly.</li><li>The deposit is refundable.</li></ul></body></html>' });
@@ -1783,7 +1785,7 @@ test('a text, Markdown or HTML file opens into the original box and reads at dep
     assert.equal(p.$('prose').value, '');
     // A file dropped on the original box opens the same way.
     const drop = new p.window.Event('drop', { bubbles: true, cancelable: true });
-    Object.defineProperty(drop, 'dataTransfer', { value: { files: [{ name: 'notes.md', type: '', text: async () => '# Notes\n\nThe board approved the plan. The plan starts in May.' }] } });
+    Object.defineProperty(drop, 'dataTransfer', { value: { files: [withBytes({ name: 'notes.md', type: '', text: async () => '# Notes\n\nThe board approved the plan. The plan starts in May.' })] } });
     p.$('prose').dispatchEvent(drop);
     assert.equal(drop.defaultPrevented, true);
     await until(() => !p.$('distill-panel').hidden);
@@ -1824,5 +1826,100 @@ test('dragged text still drops into a text box; only drags that carry files are 
     assert.equal(drop(p.$('rewrite'), ['text/plain']), false, 'a text drag is left to the browser');
     assert.equal(drop(p.$('prose'), ['text/plain']), false);
     assert.equal(drop(p.$('rewrite'), ['Files']), true, 'a file dropped outside the original box does not navigate away');
+  } finally { p.close(); }
+});
+
+// ---- reading packets: export from the depth reader, verify and reopen in another page --------------
+
+test('a reading exports exactly what is shown, and another page verifies it, reopens it as stored and exports the same packet', async () => {
+  const { ingest, distillRecord } = await import('./engine.js');
+  const lease = (await readFile(new URL('../fixtures/reading_packets/lease.md', import.meta.url), 'utf8')).replace(/\n/g, '\r\n');
+  const p = await page();
+  let packetText;
+  try {
+    const file = { name: 'lease.md', type: 'text/markdown', text: async () => lease, arrayBuffer: async () => new TextEncoder().encode(lease).buffer };
+    Object.defineProperty(p.$('prose-file'), 'files', { value: [file], configurable: true });
+    p.$('prose-file').dispatchEvent(new p.window.Event('change'));
+    await until(() => !p.$('distill-panel').hidden);
+    toDepth(p, 1);
+    wholeOn(p);
+    // Keep the correction, which this depth leaves out.
+    const correction = [...p.$('distill-view').querySelectorAll('.distill-passage')].find(b => b.textContent.includes('12 March'));
+    correction.click();
+    assert.match(pickLine(p).textContent, /left out at this depth\. Keep it/);
+    mainAct(p).click();
+    p.$('distill-export').click();
+    await until(() => p.downloads.length === 1);
+    packetText = await p.downloads[0].text();
+    const packet = JSON.parse(packetText);
+    assert.equal(packet.schema, 'sum.reading_packet.v1');
+    assert.equal(packet.reader.depth_index, 1);
+    assert.equal(packet.reader.choices.length, 1);
+    assert.equal(packet.reader.choices[0].choice, 'add');
+    assert.ok(packet.source.text.slice(packet.reader.choices[0].start, packet.reader.choices[0].end).includes('12 March'));
+    // The page and a Node caller make the same text, hash and record from the same CR LF bytes.
+    const node = await ingest({ bytes: new TextEncoder().encode(lease), name: 'lease.md', mediaType: 'text/markdown' });
+    assert.equal(packet.source.text_sha256, node.text_sha256);
+    assert.deepEqual(packet.source.representation, node.representation);
+    assert.deepEqual(packet.source.received, node.received);
+    assert.deepEqual(packet.distillation, distillRecord(node.text));
+    assert.match(p.$('distill-copy-status').textContent, /^Exported this reading with every depth and your 1 change, unsigned\./);
+    assert.equal(p.requests.length, 0, 'exporting sends nothing');
+    assert.deepEqual(p.errors, []);
+  } finally { p.close(); }
+  const q = await page();
+  try {
+    q.input('packet-input', packetText);
+    q.$('verify-packet-btn').click();
+    await until(() => q.$('packet-status').textContent.startsWith('Checks completed'));
+    assert.match(q.$('packet-status').textContent, /^Checks completed \(reading\):\nIn short: the text matches its hash and every passage is a span of it\. Running the method again on the text gives the same passages and depths\./);
+    assert.match(q.$('packet-status').textContent, /"selection": "reproduced"/);
+    q.$('open-packet-btn').click();
+    assert.equal(q.$('distill-panel').hidden, false);
+    assert.equal(q.$('distill-depth').value, '1');
+    assert.match(q.$('distill-status').textContent, /^Opened the reading: \d+ characters, 4 depths and 1 change by its reader, drawn as stored\./);
+    assert.equal(q.$('prose').value, JSON.parse(packetText).source.text);
+    wholeOn(q);
+    const mine = [...q.$('distill-view').querySelectorAll('.distill-passage.mine')];
+    assert.equal(mine.length, 1);
+    assert.match(mine[0].textContent, /12 March/);
+    assert.match(q.$('distill-total').textContent, /^Kept: 38 of 90 words \(42%\) · 3 of 10 passages/);
+    q.$('distill-export').click();
+    await until(() => q.downloads.length === 1);
+    const again = JSON.parse(await q.downloads[0].text()), first = JSON.parse(packetText);
+    delete again.created_at; delete first.created_at;
+    assert.deepEqual(again, first, 'a reopened reading exports the same packet');
+    assert.equal(q.requests.length, 0);
+    assert.deepEqual(q.errors, []);
+  } finally { q.close(); }
+});
+
+test('a changed reading packet is refused by name and cannot be opened', async () => {
+  const lease = await readFile(new URL('../fixtures/reading_packets/lease_v1.json', import.meta.url), 'utf8');
+  const q = await page();
+  try {
+    const bad = JSON.parse(lease);
+    bad.source.text = bad.source.text.replace('12 March', '19 March');
+    q.input('packet-input', JSON.stringify(bad));
+    q.$('verify-packet-btn').click();
+    await until(() => q.$('packet-status').textContent.startsWith('Verification failed'));
+    assert.match(q.$('packet-status').textContent, /does not match its hash/);
+    assert.equal(q.$('open-packet-btn').disabled, true);
+    assert.deepEqual(q.errors, []);
+  } finally { q.close(); }
+});
+
+test('an export started before the original is replaced writes nothing', async () => {
+  const p = await page();
+  try {
+    p.input('prose', 'The plan starts in May. The plan ends in June. The board approved the plan.');
+    p.$('distill-btn').click();
+    // The click runs up to the text's hash; the original is replaced before that finishes.
+    p.$('distill-export').click();
+    p.input('prose', 'Another text entirely.');
+    for (let i = 0; i < 20; i++) await new Promise(r => setImmediate(r));
+    assert.equal(p.downloads.length, 0);
+    assert.equal(p.$('distill-panel').hidden, true);
+    assert.deepEqual(p.errors, []);
   } finally { p.close(); }
 });

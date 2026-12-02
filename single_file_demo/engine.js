@@ -1,0 +1,264 @@
+// The reading engine: one small surface shared by the page (workbench.js) and Node callers
+// (scripts/sum_read.mjs). Source in, views out, every passage a span of the retained text, and a
+// portable reading packet that reopens to the same views. Deterministic and model-free; nothing here
+// makes a network request.
+//
+//   ingest(input)                     Source: the text read, its SHA-256, the steps that produced it
+//   distillRecord(text)               the method's record: passages, ranking, depths, tags
+//   readingView(text, record, depth, choices)   one depth with the reader's changes applied
+//   fitWithin(text, record, {words, pins, hard}) pinned passages first, then the ranking, in a budget
+//   resolveSpan(text, span)           the quoted text at a span, with its offsets in three units
+//   makeReadingPacket / verifyReadingPacket     export and import
+//
+// Offsets count UTF-16 code units of the text after ingest (the unit of JavaScript strings and of
+// textarea selections). resolveSpan also reports Unicode code points and UTF-8 bytes.
+import { distillRecord, expandRecord, DISTILLER_ID } from './distiller.js';
+
+export { distillRecord, expandRecord, DISTILLER_ID };
+
+export const READING_SCHEMA = 'sum.reading_packet.v1';
+// Identified transformations a Source's text went through, in order.
+export const UTF8_DECODE_ID = 'sum.utf8_decode.v1';
+export const HTML_TEXT_ID = 'sum.html_text.v1';
+export const NEWLINES_ID = 'sum.newlines_lf.v1';
+// Measured on an M3 Pro in Chrome 158 and Node 22: a 24.6 million character text distils, draws,
+// exports and reopens in a few seconds each. Larger inputs are refused rather than attempted.
+export const MAX_READING_CHARS = 25_000_000;
+
+export const READING_SCOPE = 'A reading packet carries a text, the passages a deterministic method picked from it at each depth, and the reader\'s own keep and leave-out choices. It is unsigned: its hash shows only that the text was not changed after the hash was taken, not who made the packet. Every passage is a span of the included text. Which passages a depth keeps is a word-coverage heuristic; it does not measure importance, meaning or accuracy, and a passage left out may matter more than one kept.';
+
+export class EngineError extends Error {
+  constructor(code, message) { super(message); this.name = 'EngineError'; this.code = code; }
+}
+
+const hex = buf => Array.from(new Uint8Array(buf), b => b.toString(16).padStart(2, '0')).join('');
+export async function sha256Bytes(bytes) { return 'sha256-' + hex(await crypto.subtle.digest('SHA-256', bytes)); }
+// Text is hashed as UTF-8. ingest refuses a lone surrogate, which UTF-8 cannot encode (TextEncoder
+// would silently turn it into U+FFFD and two different texts would share a hash).
+export async function sha256Text(text) { return sha256Bytes(new TextEncoder().encode(text)); }
+
+const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+export const isWellFormed = text => (typeof text.isWellFormed === 'function' ? text.isWellFormed() : !LONE_SURROGATE.test(text));
+
+// A browser text box turns each CR LF, and each lone CR, into LF; ingest does the same, as a recorded
+// step, so the page and a Node caller hash and count offsets over the same text.
+export const normalizeNewlines = text => text.replace(/\r\n?/g, '\n');
+
+const isHtmlName = (name, type) => /\.html?$/i.test(name || '') || type === 'text/html';
+
+/**
+ * Turn received input into a Source.
+ * @param {object} input
+ * @param {string} [input.text] text already decoded (pasted or typed); its original bytes are unknown
+ * @param {Uint8Array} [input.bytes] a file's bytes, decoded here as UTF-8
+ * @param {string} [input.name] the file name, as received
+ * @param {string} [input.mediaType] the file's media type, as received
+ * @param {(html: string) => string} [input.htmlToText] needed for an HTML file (the page passes its DOM walk)
+ */
+export async function ingest({ text, bytes, name = null, mediaType = null, htmlToText = null } = {}) {
+  const steps = [];
+  let received, decoded;
+  if (bytes instanceof Uint8Array) {
+    received = { kind: 'file', name, media_type: mediaType || null, byte_length: bytes.length, bytes_sha256: await sha256Bytes(bytes) };
+    let replaced = false;
+    try { decoded = new TextDecoder('utf-8', { fatal: true }).decode(bytes); }
+    catch { decoded = new TextDecoder('utf-8').decode(bytes); replaced = true; }
+    steps.push({ id: UTF8_DECODE_ID, bom_removed: bytes[0] === 0xEF && bytes[1] === 0xBB && bytes[2] === 0xBF, invalid_bytes_replaced: replaced });
+    if (decoded.includes('\u0000')) throw new EngineError('unsupported_input', `${name || 'The file'} looks like a binary file, not text.`);
+    if (isHtmlName(name, mediaType)) {
+      if (typeof htmlToText !== 'function') throw new EngineError('unsupported_input', 'An HTML file needs an HTML-to-text step; open it in the page, or convert it to text first.');
+      decoded = htmlToText(decoded);
+      steps.push({ id: HTML_TEXT_ID });
+    }
+  } else if (typeof text === 'string') {
+    received = { kind: 'text' };
+    decoded = text;
+  } else throw new EngineError('unsupported_input', 'Give a text or a file\'s bytes.');
+  if (!isWellFormed(decoded)) throw new EngineError('malformed_text', 'The text holds an unpaired UTF-16 surrogate, which cannot be hashed or exported faithfully.');
+  const lf = normalizeNewlines(decoded);
+  steps.push({ id: NEWLINES_ID, changed: lf !== decoded });
+  if (!lf.trim()) throw new EngineError('empty_input', 'The text is empty.');
+  if (lf.length > MAX_READING_CHARS) throw new EngineError('too_large', `The text has ${lf.length.toLocaleString('en')} characters; the reader handles at most ${MAX_READING_CHARS.toLocaleString('en')}.`);
+  return { text: lf, text_sha256: await sha256Text(lf), representation: steps, received };
+}
+
+// UTF-16 offsets to code points and UTF-8 bytes, for a reader in another runtime.
+function otherUnits(text, start, end) {
+  const before = text.slice(0, start), inside = text.slice(start, end);
+  const cp = s => { let n = 0; for (const _ of s) n++; return n; };
+  const enc = new TextEncoder();
+  const cps = cp(before), bytes = enc.encode(before).length;
+  return { codepoints: [cps, cps + cp(inside)], utf8_bytes: [bytes, bytes + enc.encode(inside).length] };
+}
+
+const isInt = v => Number.isSafeInteger(v) && v >= 0;
+const splitsPair = (text, i) => i > 0 && i < text.length && /[\uD800-\uDBFF]/.test(text[i - 1]) && /[\uDC00-\uDFFF]/.test(text[i]);
+
+/** The text at a half-open UTF-16 span; with `quote`, also that it matches. */
+export function resolveSpan(text, { start, end, quote } = {}) {
+  if (!isInt(start) || !isInt(end) || start >= end || end > text.length) throw new EngineError('span_invalid', `Span [${start}, ${end}) is not a non-empty range inside the text.`);
+  if (splitsPair(text, start) || splitsPair(text, end)) throw new EngineError('span_invalid', `Span [${start}, ${end}) cuts a character in half.`);
+  const value = text.slice(start, end);
+  if (quote !== undefined && quote !== value) throw new EngineError('span_mismatch', `The text at [${start}, ${end}) is not the quoted text.`);
+  return { text: value, utf16: [start, end], ...otherUnits(text, start, end) };
+}
+
+// Reader choices are keyed by depth and passage: 'add' keeps a passage the method leaves out at that
+// depth, 'drop' leaves out one it keeps.
+function choiceMap(choices) {
+  const map = new Map();
+  for (const c of choices || []) map.set(`${c.depth_index}:${c.passage}`, c.choice);
+  return map;
+}
+
+/** One depth of a record, with the reader's changes, as the reader sees it. */
+export function readingView(text, record, depthIndex, choices = []) {
+  const depth = record.depths[depthIndex];
+  if (!depth) throw new EngineError('depth_invalid', `There is no depth ${depthIndex}.`);
+  const ruleKept = new Uint8Array(record.passages.length);
+  for (let r = 0; r < depth.count; r++) ruleKept[record.ranking[r]] = 1;
+  const chosen = choiceMap(choices);
+  const kept = [], left_out = [];
+  record.passages.forEach(([start, end, words], index) => {
+    const choice = chosen.get(`${depthIndex}:${index}`);
+    const state = ruleKept[index] ? (choice === 'drop' ? 'dropped' : 'kept') : (choice === 'add' ? 'mine' : 'out');
+    const p = { index, start, end, words, text: text.slice(start, end), state };
+    (state === 'kept' || state === 'mine' ? kept : left_out).push(p);
+  });
+  const sum = (list, f) => list.reduce((a, p) => a + f(p), 0);
+  return { label: depth.label, budget: depth.budget, method_count: depth.count, kept, left_out,
+    kept_words: sum(kept, p => p.words), total_words: sum(record.passages.map(([s, e, w]) => ({ w })), p => p.w),
+    kept_chars: sum(kept, p => p.end - p.start), total_chars: sum(record.passages.map(([s, e]) => ({ n: e - s })), p => p.n) };
+}
+
+/**
+ * Pinned passages first, then the method's ranking, within a word budget. Views stay nested: past the
+ * pins the ranking is taken as a prefix and stops at the first passage that does not fit.
+ * A soft budget always keeps at least the pins (and one passage when nothing is pinned) and reports
+ * any overrun; a hard budget is never exceeded, and pins that cannot fit make the result
+ * 'infeasible', with the words they need, rather than dropping any of them.
+ * @param {object} opts
+ * @param {number} opts.words the budget, in words as the method counts them
+ * @param {Array<{start:number,end:number}>} [opts.pins] passages to keep, by their exact spans
+ * @param {boolean} [opts.hard] true for a hard limit
+ */
+export function fitWithin(text, record, { words, pins = [], hard = false } = {}) {
+  if (!isInt(words) || words < 1) throw new EngineError('budget_invalid', 'The budget must be a positive whole number of words.');
+  const byStart = new Map(record.passages.map(([s, e], i) => [`${s}:${e}`, i]));
+  const pinned = [];
+  for (const pin of pins) {
+    const i = byStart.get(`${pin.start}:${pin.end}`);
+    if (i === undefined) throw new EngineError('span_unknown', `No passage spans [${pin.start}, ${pin.end}); a pin must be a whole passage.`);
+    if (!pinned.includes(i)) pinned.push(i);
+  }
+  const wordsOf = i => record.passages[i][2];
+  const pinnedWords = pinned.reduce((a, i) => a + wordsOf(i), 0);
+  const base = { method: record.method, budget: { unit: 'words', amount: words, hard }, pinned_words: pinnedWords };
+  if (hard && pinnedWords > words) {
+    return { ...base, status: 'infeasible', needed_words: pinnedWords, reason: `The pinned passages need ${pinnedWords} words; the hard limit is ${words}. Raise the limit, pin less, or keep references to the pinned passages instead of their text.` };
+  }
+  const take = new Set(pinned);
+  let used = pinnedWords;
+  for (const i of record.ranking) {
+    if (take.has(i)) continue;
+    if (used + wordsOf(i) > words && (hard || take.size > 0)) break;
+    take.add(i); used += wordsOf(i);
+  }
+  const kept = [...take].sort((a, b) => a - b).map(i => { const [start, end, w] = record.passages[i]; return { index: i, start, end, words: w, text: text.slice(start, end), pinned: pinned.includes(i) }; });
+  return { ...base, status: 'fits', used_words: used, over_budget_words: Math.max(0, used - words), kept };
+}
+
+// ---- reading packets -------------------------------------------------------------------------
+
+const GUIDE = 'Open this file in the SUM workbench (the packet verifier accepts it), or in Node: import { verifyReadingPacket } from single_file_demo/engine.js, or run node scripts/sum_read.mjs verify <file>. Verification recomputes the text hash, checks that every passage is a span of the included text, and, where the verifier has the same method, runs the method again and compares. The packet is unsigned and nothing in it establishes who made it.';
+
+/**
+ * Build a reading packet from what the reader has on screen. Nothing is recomputed here: the record
+ * and choices are written as given, so the packet holds exactly the views that were displayed.
+ */
+export function makeReadingPacket({ source, record, depthIndex = 0, choices = [], createdAt = new Date().toISOString() }) {
+  if (!source || typeof source.text !== 'string') throw new EngineError('malformed', 'A packet needs a source.');
+  return {
+    schema: READING_SCHEMA, verification_guide: GUIDE, created_at: createdAt,
+    source: { text: source.text, text_sha256: source.text_sha256, representation: structuredClone(source.representation), received: structuredClone(source.received) },
+    distillation: structuredClone(record),
+    reader: { depth_index: depthIndex, choices: choices.map(c => ({ depth_index: c.depth_index, passage: c.passage, start: c.start, end: c.end, choice: c.choice })) },
+    disclosure: READING_SCOPE,
+  };
+}
+
+const fail = (code, message) => { throw new EngineError(code, message); };
+const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
+
+/**
+ * Check a reading packet. Two levels, reported apart: (1) structure, the text hash and every span, in
+ * any runtime; (2) the selection, recomputed only when this verifier has the packet's method.
+ * Throws EngineError with a code on any failure.
+ * @param {object} packet
+ * @param {object} [options]
+ * @param {Record<string, (text: string) => object>} [options.methods] method id to record function
+ */
+export async function verifyReadingPacket(packet, { methods = { [DISTILLER_ID]: distillRecord } } = {}) {
+  if (!isObj(packet)) fail('malformed', 'A reading packet is a JSON object.');
+  if (packet.schema !== READING_SCHEMA) fail('schema_unknown', `Unsupported packet schema ${JSON.stringify(String(packet.schema)).slice(0, 80)}.`);
+  const src = packet.source;
+  if (!isObj(src) || typeof src.text !== 'string' || typeof src.text_sha256 !== 'string') fail('malformed', 'The packet has no source text and hash.');
+  if (src.text.length > MAX_READING_CHARS) fail('too_large', `The packet's text is over ${MAX_READING_CHARS.toLocaleString('en')} characters.`);
+  if (!isWellFormed(src.text)) fail('malformed_text', 'The packet\'s text holds an unpaired surrogate.');
+  // ingest gives every text LF line ends; a CR would also be changed by a browser text box on reopening.
+  if (src.text.includes('\r')) fail('malformed_text', 'The packet\'s text holds a carriage return; ingest gives every text LF line ends.');
+  if (await sha256Text(src.text) !== src.text_sha256) fail('text_hash_mismatch', 'The text does not match its hash.');
+  if (!Array.isArray(src.representation) || src.representation.some(s => !isObj(s) || typeof s.id !== 'string')) fail('malformed', 'The representation steps are malformed.');
+  const text = src.text, rec = packet.distillation;
+  if (!isObj(rec) || typeof rec.method !== 'string' || rec.offset_unit !== 'utf16-code-unit') fail('malformed', 'The distillation record is malformed or uses another offset unit.');
+  const P = rec.passages;
+  if (!Array.isArray(P) || !P.length) fail('malformed', 'The record has no passages.');
+  let prevEnd = 0;
+  P.forEach((p, i) => {
+    if (!Array.isArray(p) || p.length !== 3 || !isInt(p[2])) fail('span_invalid', `Passage ${i} is malformed.`);
+    resolveSpan(text, { start: p[0], end: p[1] });
+    if (p[0] < prevEnd) fail('span_invalid', `Passage ${i} overlaps or precedes the one before it.`);
+    prevEnd = p[1];
+  });
+  const n = P.length;
+  if (!Array.isArray(rec.ranking) || rec.ranking.length !== n || new Set(rec.ranking).size !== n || rec.ranking.some(i => !isInt(i) || i >= n)) fail('ranking_invalid', 'The ranking is not an ordering of the passages.');
+  if (!isInt(rec.ranked_count) || rec.ranked_count > n) fail('ranking_invalid', 'ranked_count is out of range.');
+  if (!Array.isArray(rec.depths) || !rec.depths.length) fail('depth_invalid', 'The record has no depths.');
+  rec.depths.forEach((d, i) => {
+    if (!isObj(d) || typeof d.label !== 'string' || !isInt(d.count) || d.count < 1 || d.count > n || !isObj(d.budget)) fail('depth_invalid', `Depth ${i} is malformed.`);
+    if (i && d.count <= rec.depths[i - 1].count) fail('depth_invalid', 'Depths must grow.');
+  });
+  if (rec.depths[rec.depths.length - 1].count !== n) fail('depth_invalid', 'The last depth must be the full text.');
+  if (!Array.isArray(rec.tags) || rec.tags.some(t => !isObj(t) || !isInt(t.passages))) fail('malformed', 'The tags are malformed.');
+  for (const t of rec.tags) resolveSpan(text, t);
+  const reader = packet.reader;
+  if (!isObj(reader) || !isInt(reader.depth_index) || reader.depth_index >= rec.depths.length || !Array.isArray(reader.choices)) fail('choice_invalid', 'The reader state is malformed.');
+  const seen = new Set();
+  for (const c of reader.choices) {
+    if (!isObj(c) || !isInt(c.depth_index) || c.depth_index >= rec.depths.length || !isInt(c.passage) || c.passage >= n) fail('choice_invalid', 'A reader choice names no passage.');
+    const [s, e] = P[c.passage];
+    if (c.start !== s || c.end !== e) fail('choice_invalid', `A reader choice's span [${c.start}, ${c.end}) is not passage ${c.passage}'s.`);
+    const key = `${c.depth_index}:${c.passage}`;
+    if (seen.has(key)) fail('choice_invalid', 'Two reader choices name the same passage at one depth.');
+    seen.add(key);
+    const kept = rec.ranking.indexOf(c.passage) < rec.depths[c.depth_index].count;
+    if (!((c.choice === 'add' && !kept) || (c.choice === 'drop' && kept))) fail('choice_invalid', 'A reader choice does not change what the method keeps at its depth.');
+  }
+  let selection;
+  const method = Object.hasOwn(methods, rec.method) ? methods[rec.method] : null;
+  if (method) {
+    const again = method(text);
+    const same = JSON.stringify([again.passages, again.ranking, again.ranked_count, again.depths, again.tags, again.scope])
+      === JSON.stringify([rec.passages, rec.ranking, rec.ranked_count, rec.depths, rec.tags, rec.scope]);
+    if (!same) fail('selection_differs', `Running ${rec.method} again on the text does not give the packet's passages, ranking or depths.`);
+    selection = 'reproduced';
+  } else selection = 'not-recomputed';
+  return { schema: READING_SCHEMA, method: rec.method, text_hash: 'consistent-not-authenticated', spans: 'resolved',
+    selection, reader_choices: 'unsigned', representation: 'recorded-not-rechecked', signature: 'absent', meaning: 'not-measured' };
+}
+
+/** A verified packet's text and record, ready for the reader (no method is run). */
+export function openReadingPacket(packet) {
+  return { text: packet.source.text, distilled: expandRecord(packet.source.text, packet.distillation), record: packet.distillation,
+    depthIndex: packet.reader.depth_index, choices: packet.reader.choices, source: packet.source };
+}

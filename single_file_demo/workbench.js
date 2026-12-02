@@ -1,4 +1,5 @@
-import { distill } from './distiller.js';
+import { distillRecord, expandRecord } from './distiller.js';
+import { ingest, makeReadingPacket, verifyReadingPacket, openReadingPacket, READING_SCHEMA, EngineError } from './engine.js';
 import { DETAIL_SCOPE } from './detail_flags.js';
 import { hashText, compareTexts, makeReviewPacket, verifyReviewPacket, checkRenderBinding, publicJwks, pinPacketKey, keyWarning, quoteKid, receiptFailure } from './review_packet.js';
 
@@ -77,7 +78,9 @@ function scrollToPassage(box, start) {
   Object.assign(mirror.style, { position: 'absolute', top: '0', left: '-10000px', visibility: 'hidden', overflow: 'hidden',
     whiteSpace: 'pre-wrap', overflowWrap: 'break-word', width: `${width}px` });
   mirror.setAttribute('aria-hidden', 'true');
-  marker.textContent = box.value.slice(start) || '.';
+  // Only the text before the passage moves it down; the marker holds a few characters of the passage,
+  // not the rest of the text, so a find near the start of a long text lays out almost nothing.
+  marker.textContent = box.value.slice(start, start + 64) || '.';
   mirror.append(box.value.slice(0, start), marker);
   document.body.append(mirror);
   const top = marker.offsetTop;
@@ -296,6 +299,9 @@ exampleFromAddress();
 
 // Extractive depths of the original: computed here, nothing leaves the page.
 let distilled = null, distilledSource = null;
+// The record the depths were built from (stored in an exported reading packet) and, when the original
+// came from a file or a packet and is unchanged since, how it was received.
+let distilledRecord = null, distilledSourceInfo = null, openedSource = null;
 // The reader's own keep and leave-out choices, each tied to the depth it was made at, keyed
 // "depth:passage". They sit beside the rule's choice and never change it: the stats line keeps the
 // rule's counts, the running total counts the reader's changes in, and the copy lists them apart. `picked` is the passage last picked in
@@ -307,7 +313,7 @@ let viewShown = RENDER_STEP, leftShown = RENDER_STEP, viewPassages = new Map(), 
 // Counts view rebuilds, so a copy still waiting on the clipboard does not report into a later view.
 let viewBuilds = 0;
 function hideDistill() {
-  distilled = null; distilledSource = null; readerChoice = new Map(); picked = -1; fingerprint = null; announced = ''; viewBuilds++;
+  distilled = null; distilledSource = null; distilledRecord = null; distilledSourceInfo = null; readerChoice = new Map(); picked = -1; fingerprint = null; announced = ''; viewBuilds++;
   viewShown = RENDER_STEP; leftShown = RENDER_STEP; viewPassages = new Map(); viewKey = '';
   $('distill-panel').hidden = true;
   if ($('distill-status')) distillStatus('');
@@ -594,12 +600,24 @@ function distillOriginal() {
   try {
     const source = $('prose').value;
     if (!source.trim()) throw new Error('Add an original source first.');
-    distilled = distill(source);
+    const record = distillRecord(source);
+    // A file's receipt details stay with the text only while the box still holds exactly that text.
+    showDistilled(source, record, openedSource?.text === source ? openedSource : null);
+  } catch (e) { hideDistill(); distillStatus(e.message); }
+}
+
+// Draws the depth reader for a text and its record: freshly computed, or the stored record of an
+// opened reading packet (which is drawn as stored; the method is not run again).
+function showDistilled(source, record, sourceInfo, { depth = 0, choices = [] } = {}) {
+  try {
+    distilled = expandRecord(source, record);
+    distilledRecord = record;
+    distilledSourceInfo = sourceInfo;
     distilledSource = source;
     viewKey = '';
-    readerChoice = new Map(); picked = -1; fingerprint = null; announced = '';
+    readerChoice = new Map(choices.map(c => [`${c.depth_index}:${c.passage}`, c.choice])); picked = -1; fingerprint = sourceInfo?.text_sha256 || null; announced = '';
     if ($('distill-copy-status')) $('distill-copy-status').textContent = '';
-    hashText(source).then(h => { if (distilledSource === source) { fingerprint = h; refreshCopy(); } });
+    if (!fingerprint) hashText(source).then(h => { if (distilledSource === source) { fingerprint = h; refreshCopy(); } });
     $('distill-scope').textContent = distilled.scope;
     $('distill-method').textContent = `Method ${distilled.method}: computed in this browser, with no model and no network request. Positions count UTF-16 code units.`;
     const tags = $('distill-tags');
@@ -619,8 +637,8 @@ function distillOriginal() {
     }
     const slider = $('distill-depth');
     slider.max = String(distilled.depths.length - 1);
-    slider.value = '0';
-    showDepth(0);
+    slider.value = String(depth);
+    showDepth(depth);
     $('distill-panel').hidden = false;
     // Bring the depth reader's status line into view; the panel sits directly below it.
     ($('distill-status') || $('distill-panel')).scrollIntoView({ block: 'start' });
@@ -691,14 +709,23 @@ async function openFile(file) {
     return;
   }
   if ($('prose').value.trim()) { distillStatus('Clear the original box to open a file. Your text was kept.'); return; }
-  let raw;
-  try { raw = await file.text(); }
+  let bytes;
+  try { bytes = new Uint8Array(await file.arrayBuffer()); }
   catch (e) { distillStatus(`${file.name} could not be read: ${e.message || e}`); return; }
+  // The bytes are hashed, decoded as UTF-8, reduced to text if HTML, and given LF line ends, each step
+  // recorded with the text so an exported reading says how the text was made from the file.
+  let src;
+  try { src = await ingest({ bytes, name: file.name, mediaType: file.type || null, htmlToText }); }
+  catch (e) {
+    if (!(e instanceof EngineError)) { distillStatus(`${file.name} could not be read: ${e.message || e}`); return; }
+    distillStatus(e.code === 'unsupported_input' ? `${file.name} was not opened: it looks like a binary file, not text.`
+      : e.code === 'empty_input' ? `${file.name} was not opened: it holds no text.` : `${file.name} was not opened: ${e.message}`);
+    return;
+  }
   // Text typed, or another file opened, while this one was read is not replaced either.
   if ($('prose').value.trim()) { distillStatus('Clear the original box to open a file. Your text was kept.'); return; }
-  if (raw.includes('\u0000')) { distillStatus(`${file.name} was not opened: it looks like a binary file, not text.`); return; }
-  const text = isHtml(file) ? htmlToText(raw) : raw;
-  $('prose').value = text;
+  openedSource = src;
+  $('prose').value = src.text;
   $('prose').dispatchEvent(new window.Event('input', { bubbles: true }));
   distillOriginal();
   if (distilled) distillStatus(`Opened ${file.name}: ${$('prose').value.length.toLocaleString('en')} characters${isHtml(file) ? ' of text from the HTML' : ''}, read in this browser. ${readyLine()}`);
@@ -716,6 +743,32 @@ $('prose').addEventListener('drop', e => {
   if (!file) return;
   e.preventDefault();
   openFile(file);
+});
+
+// Export the reading as shown: the text and how it was received, the method's record (passages,
+// ranking, depths) and the reader's changes. Nothing is recomputed, so reopening the file draws these
+// same depths. The packet is unsigned.
+let exportsStarted = 0;
+$('distill-export')?.addEventListener('click', async () => {
+  if (!distilled) return;
+  const text = distilledSource, record = distilledRecord, info = distilledSourceInfo, depth = depthIndex, mine = ++exportsStarted;
+  const choices = [...readerChoice].map(([key, choice]) => {
+    const [d, i] = key.split(':').map(Number), [start, end] = record.passages[i];
+    return { depth_index: d, passage: i, start, end, choice };
+  }).sort((a, b) => a.depth_index - b.depth_index || a.passage - b.passage);
+  const say = m => { if ($('distill-copy-status')) $('distill-copy-status').textContent = m; };
+  try {
+    const source = info || await ingest({ text });
+    // A reading replaced, or another export started, while the text was hashed is not exported.
+    if (distilledSource !== text || distilledRecord !== record || mine !== exportsStarted) { if (mine === exportsStarted) say('The reading changed while it was being exported. Export again.'); return; }
+    const packet = makeReadingPacket({ source, record, depthIndex: depth, choices });
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(new Blob([JSON.stringify(packet, null, 2)], { type: 'application/json' }));
+    link.download = 'sum-reading.json';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    say(`Exported this reading with every depth and ${choices.length === 1 ? 'your 1 change' : `your ${choices.length} changes`}, unsigned. To reopen it, choose "Received a review packet? Open it here" and pick the file.`);
+  } catch (e) { if (mine === exportsStarted) say(`Export failed: ${e.message}`); }
 });
 
 $('distill-copy')?.addEventListener('click', async () => {
@@ -932,6 +985,17 @@ $('verify-packet-btn').addEventListener('click', async () => {
   try {
     let packet;
     try { packet = JSON.parse($('packet-input').value); } catch { throw new Error('The packet is not valid JSON.'); }
+    if (packet?.schema === READING_SCHEMA) {
+      const result = await verifyReadingPacket(packet);
+      if (version !== packetRevision) return;
+      checkedPacket = packet;
+      $('open-packet-btn').disabled = false;
+      const again = result.selection === 'reproduced' ? 'Running the method again on the text gives the same passages and depths.'
+        : `This page does not have the method ${JSON.stringify(result.method).slice(0, 80)}, so the depths were not recomputed; they are shown as the packet stores them.`;
+      $('packet-status').textContent = `Checks completed (reading):\nIn short: the text matches its hash and every passage is a span of it. ${again} Nothing in a reading is signed, so anyone could have written or changed it.\n${resultJson(result)}\nMeaning preservation was not measured.`;
+      $('packet-status').scrollIntoView({ block: 'nearest' });
+      return;
+    }
     // Only a signed packet needs this site's keys; the packet's keys never stand in for them.
     let siteJwks = null, unpinned = '';
     if (packet?.render) siteJwks = await getSiteKeys().catch(e => { unpinned = e.message; return null; });
@@ -949,6 +1013,19 @@ $('verify-packet-btn').addEventListener('click', async () => {
 
 $('open-packet-btn').addEventListener('click', () => {
   if (!checkedPacket) return;
+  if (checkedPacket.schema === READING_SCHEMA) {
+    // The depth reader is redrawn from the packet's stored record and changes; the method is not run.
+    const opened = openReadingPacket(structuredClone(checkedPacket));
+    window.invalidateSource();
+    $('prose').value = opened.text;
+    window.updateCharCount();
+    resetReview();
+    hideDistill();
+    openedSource = opened.source;
+    showDistilled(opened.text, opened.record, opened.source, { depth: opened.depthIndex, choices: opened.choices });
+    if (distilled) distillStatus(`Opened the reading: ${opened.text.length.toLocaleString('en')} characters, ${distilled.depths.length} depths and ${opened.choices.length === 1 ? '1 change' : `${opened.choices.length} changes`} by its reader, drawn as stored. The reading is unsigned.`);
+    return;
+  }
   const packet = structuredClone(checkedPacket);
   window.invalidateSource();
   $('prose').value = packet.source.text;

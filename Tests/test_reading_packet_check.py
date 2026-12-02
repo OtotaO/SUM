@@ -1,0 +1,140 @@
+"""Reading packets cross a process and runtime boundary: written by the JavaScript engine, checked by
+scripts/reading_packet_check.py in Python, and refused for the same reasons in both."""
+
+from __future__ import annotations
+
+import copy
+import hashlib
+import json
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+REPO = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPO / "scripts"))
+import reading_packet_check as rpc  # noqa: E402
+
+FIXTURE = REPO / "fixtures" / "reading_packets" / "lease_v1.json"
+CLI = REPO / "scripts" / "sum_read.mjs"
+NODE = shutil.which("node")
+needs_node = pytest.mark.skipif(NODE is None, reason="node not on PATH")
+
+
+def _packet() -> dict:
+    return json.loads(FIXTURE.read_text("utf-8"))
+
+
+def _rehash(p: dict) -> dict:
+    p["source"]["text_sha256"] = "sha256-" + hashlib.sha256(p["source"]["text"].encode("utf-8")).hexdigest()
+    return p
+
+
+def _node(*args: str) -> subprocess.CompletedProcess:
+    return subprocess.run([NODE, str(CLI), *args], capture_output=True, text=True, timeout=120, check=False)
+
+
+def test_committed_fixture_checks_in_python():
+    result = rpc.check(_packet())
+    assert result["spans"] == "resolved"
+    assert result["selection"] == "not-recomputed"
+    assert result["signature"] == "absent"
+    shown = rpc.view(_packet(), 1)
+    assert any(k["by_reader"] and "12 March" in k["text"] for k in shown["kept"])
+
+
+def test_recipient_pin_on_the_text_hash():
+    p = _packet()
+    assert rpc.check(p, p["source"]["text_sha256"])["text_hash"] == "matches-recipient-pin"
+    with pytest.raises(rpc.Refused) as e:
+        rpc.check(p, "sha256-" + "0" * 64)
+    assert e.value.code == "unexpected_text"
+
+
+TAMPERS = {
+    "text_hash_mismatch": lambda p: p["source"].__setitem__("text", p["source"]["text"].replace("12 March", "19 March")),
+    "schema_unknown": lambda p: p.__setitem__("schema", "sum.reading_packet.v2"),
+    "span_invalid": lambda p: p["distillation"]["passages"][1].__setitem__(1, len(p["source"]["text"]) + 5),
+    "ranking_invalid": lambda p: p["distillation"]["ranking"].__setitem__(0, p["distillation"]["ranking"][1]),
+    "depth_invalid": lambda p: p["distillation"]["depths"].pop(),
+    "choice_invalid": lambda p: p["reader"]["choices"].append({"depth_index": 0, "passage": 999, "start": 0, "end": 1, "choice": "add"}),
+}
+
+
+@pytest.mark.parametrize("code", sorted(TAMPERS))
+def test_tampering_is_refused_by_name(code):
+    p = _packet()
+    TAMPERS[code](p)
+    with pytest.raises(rpc.Refused) as e:
+        rpc.check(p)
+    assert e.value.code == code
+
+
+def test_text_faults_are_refused():
+    p = _rehash(_packet())
+    p["source"]["text"] = p["source"]["text"].replace("\n", "\r\n", 1)
+    with pytest.raises(rpc.Refused) as e:
+        rpc.check(_rehash(p))
+    assert e.value.code == "malformed_text"
+    q = _packet()
+    q["source"]["text"] = "a\ud800b"
+    with pytest.raises(rpc.Refused) as e:
+        rpc.check(q)
+    assert e.value.code == "malformed_text"
+
+
+def test_size_policy_is_the_recipients(tmp_path, capsys):
+    f = tmp_path / "p.json"
+    f.write_text(FIXTURE.read_text("utf-8"), "utf-8")
+    assert rpc.main([str(f), "--max-bytes", "100", "--json"]) == 1
+    assert json.loads(capsys.readouterr().out)["code"] == "too_large"
+    assert rpc.main([str(f), "--json"]) == 0
+
+
+def test_a_span_cutting_a_surrogate_pair_is_refused():
+    t = rpc.Utf16Text("a😀b")
+    assert t.span(1, 3) == "😀"
+    with pytest.raises(rpc.Refused):
+        t.span(1, 2)
+    with pytest.raises(rpc.Refused):
+        t.span(2, 4)
+
+
+@needs_node
+def test_node_and_python_agree_on_unicode_spans(tmp_path):
+    src = tmp_path / "u.md"
+    src.write_bytes(
+        "# Café 😀 notes\r\n\r\nThe café́ opens at 9. 漢字の文。The café́ closes at 5.\r\n"
+        "Emoji 😀 mark the start. Emoji 😀 mark the end.\r\n".encode("utf-8")
+    )
+    out = tmp_path / "u.json"
+    r = _node("export", str(src), "--out", str(out), "--depth", "1")
+    assert r.returncode == 0, r.stderr
+    packet = json.loads(out.read_text("utf-8"))
+    rpc.check(packet)
+    node_view = json.loads(_node("view", str(out), "--depth", "2", "--json").stdout)["view"]
+    py_view = rpc.view(packet, 2)
+    assert [(k["utf16"], k["text"]) for k in py_view["kept"]] == [([k["start"], k["end"]], k["text"]) for k in node_view["kept"]]
+    assert all(packet["source"]["text"][k["codepoints"][0] : k["codepoints"][1]] == k["text"] for k in py_view["kept"])
+
+
+@needs_node
+@pytest.mark.parametrize("code", sorted(TAMPERS))
+def test_node_refuses_with_the_same_code(tmp_path, code):
+    p = _packet()
+    TAMPERS[code](p)
+    f = tmp_path / "t.json"
+    f.write_text(json.dumps(p), "utf-8")
+    r = _node("verify", str(f), "--json")
+    assert r.returncode == 1
+    assert json.loads(r.stdout)["code"] == code
+
+
+@needs_node
+def test_node_recomputes_the_selection_python_cannot():
+    r = _node("verify", str(FIXTURE), "--json")
+    assert r.returncode == 0, r.stderr
+    assert json.loads(r.stdout)["selection"] == "reproduced"
+    assert rpc.check(copy.deepcopy(_packet()))["selection"] == "not-recomputed"

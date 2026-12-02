@@ -175,7 +175,7 @@
   <div id="distill-whole-row" hidden><label class="distill-whole-label"><input type="checkbox" id="distill-whole"> Show the whole text, with the kept passages marked</label></div>
   <div id="distill-view" class="distill-view"></div>
   <details id="distill-left" class="distill-left"><summary id="distill-left-summary"></summary><div id="distill-left-list"></div></details>
-  <div class="review-actions" id="distill-copy-row" hidden><button type="button" id="distill-copy" class="ghost">Copy the kept passages</button><span id="distill-copy-status" role="status" aria-live="polite"></span></div>
+  <div class="review-actions" id="distill-copy-row" hidden><button type="button" id="distill-copy" class="ghost">Copy the kept passages</button><button type="button" id="distill-export" class="ghost">Export this reading</button><span id="distill-copy-status" role="status" aria-live="polite"></span></div>
   <details id="distill-out-box" hidden><summary>What will be copied</summary><pre id="distill-out" class="distill-out"></pre></details>
   <p class="review-scope" id="distill-method"></p>
 </section>
@@ -885,7 +885,7 @@ sum meaning-diff source.txt rewrite.txt --scorer nli</code></pre>
 
 <details class="card" id="packet-verifier-panel">
   <summary>Open and verify an exported review packet</summary>
-  <p>Choose the packet file or paste its JSON. Checks run here without an account or API key. For a signed packet, this page also loads this site's public keys from /.well-known/jwks.json to check whether the signing key is one of them: keys carried inside a packet can be made by anyone. This site signs renders for anyone, so a site key does not show who made the packet or its source. Source and review decisions remain unsigned.</p>
+  <p>Choose the packet file or paste its JSON. Checks run here without an account or API key. For a signed packet, this page also loads this site's public keys from /.well-known/jwks.json to check whether the signing key is one of them: keys carried inside a packet can be made by anyone. This site signs renders for anyone, so a site key does not show who made the packet or its source. Source and review decisions remain unsigned. A reading exported from the depth reader opens here too: this page checks that its text matches its hash and that every passage is a span of that text, runs the method again where it has it, and reopens the depth reader with the stored depths and your changes. A reading is unsigned.</p>
   <label for="packet-file" class="field-label">Choose the packet file</label>
   <input type="file" id="packet-file" accept=".json,application/json">
   <label for="packet-input" class="field-label">Or paste the review packet JSON</label>
