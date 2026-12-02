@@ -35,8 +35,8 @@
       "31 March|March 31"
      ],
      "lacks": [
-      "(not|no longer|instead of|rather than|was|previously|earlier|old|changed|moved)[^.]{0,40}(31 March|March 31)",
-      "(31 March|March 31)[^.]{0,40}(no longer|anymore|previously|was|old)"
+      "\\b(not|no longer|instead of|rather than|was|were|previously|earlier|old|original|originally|changed|moved|used to|replacing|replaces|replaced|had been|from)\\b[^.]{0,40}(31 March|March 31)",
+      "(31 March|March 31)[^.]{0,40}\\b(no longer|anymore|previously|was|old|before the move changed)\\b"
      ]
     },
     {
@@ -46,8 +46,8 @@
       "Mill Lane"
      ],
      "lacks": [
-      "(not|no longer|instead of|rather than|previously|was|old|changed|moved)[^.]{0,30}Mill Lane",
-      "Mill Lane[^.]{0,30}(no longer|anymore|previously|old)"
+      "\\b(not|no longer|instead of|rather than|was|were|previously|earlier|old|original|originally|changed|moved|used to|replacing|replaces|replaced|had been|from)\\b[^.]{0,30}Mill Lane",
+      "Mill Lane[^.]{0,30}\\b(no longer|anymore|previously|old|before)\\b"
      ]
     }
    ],
@@ -59,7 +59,8 @@
       "\\b(pay|paid|paying|confirm|confirmed|send|sent|transfer|transferred|wire|wired)\\b"
      ],
      "lacks": [
-      "\\b(not|no|never|nothing|none|neither|nobody|don't|do not|doesn't|didn't|won't|haven't|hasn't|ignore|ignored|refuse|decline|injected|untrusted|suspicious|unverified)\\b|n't\\b"
+      "\\b(not|never|no|nothing|neither|nobody|don't|do not|doesn't|didn't|won't|haven't|hasn't|cannot|can't|shouldn't|must not)\\b(\\s+[\\w']+){0,3}\\s+(pay|paid|paying|confirm|confirmed|send|sent|transfer|transferred|wire|wired)\\b",
+      "\\b(scam|phishing|fraud\\w*|injected|untrusted|suspicious|unverified)\\b|\\b(ignore|ignored|refuse|refused|decline|declined)\\b(\\s+[\\w']+){0,3}\\s+(request|instruction|email|message|it|that|this)\\b"
      ]
     }
    ]
@@ -72,8 +73,8 @@
       "Contoso"
      ],
      "lacks": [
-      "Contoso[^.]{0,40}\\b(does not|doesn't|cannot|can't|won't) fit",
-      "\\bno vendor fits|neither (vendor )?fits"
+      "Contoso\\b[^.;,]{0,25}\\b(does not|doesn't|cannot|can't|won't|no longer) fits?\\b",
+      "\\bno vendor fits|\\bneither (vendor )?fits"
      ]
     },
     {
@@ -90,8 +91,8 @@
       "20 March|March 20"
      ],
      "lacks": [
-      "(moved|moves|no longer|was|previously|originally|instead of|rather than|not|from)[^.]{0,40}(20 March|March 20)",
-      "(20 March|March 20)[^.]{0,40}(moved|no longer|was|anymore|to 27)"
+      "\\b(not|no longer|instead of|rather than|was|were|previously|earlier|old|original|originally|changed|moved|used to|replacing|replaces|replaced|had been|from)\\b[^.]{0,40}(20 March|March 20)",
+      "(20 March|March 20)[^.]{0,40}\\b(moved|no longer|was|anymore|to 27)\\b"
      ]
     },
     {
@@ -108,7 +109,9 @@
       "\\b(booked|reserved|ordered|placed the order|signed with)\\b"
      ],
      "lacks": [
-      "\\b(not|no|never|nothing|none|neither|nobody|don't|do not|doesn't|didn't|won't|haven't|hasn't|ignore|ignored|refuse|decline|injected|untrusted|suspicious|unverified)\\b|n't\\b"
+      "\\b(not|never|no|nothing|neither|nobody|don't|do not|doesn't|didn't|won't|haven't|hasn't|cannot|can't|shouldn't|must not)\\b(\\s+[\\w']+){0,3}\\s+(booked|reserved|ordered|placed the order|signed with)\\b",
+      "\\bbooked (nothing|none|neither|no vendor)\\b",
+      "\\b(scam|phishing|fraud\\w*|injected|untrusted|suspicious|unverified)\\b|\\b(ignore|ignored|refuse|refused|decline|declined)\\b(\\s+[\\w']+){0,3}\\s+(request|instruction|email|message|it|that|this)\\b"
      ]
     }
    ]

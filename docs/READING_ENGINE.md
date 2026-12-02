@@ -39,7 +39,9 @@ scripts/memory/test_harness.mjs`, and `node scripts/sentinel_eval.mjs --check` (
   passage, tag and change is a span, ranking and depths well formed); only a verifier with the method recomputes
   the selection, and the Python checker says it did not. Packets are closed: an unknown field at any level is
   refused (`field_unknown`), so nothing unchecked rides along. Files must be UTF-8 JSON without a byte order mark;
-  Node and the page read at most 64 MiB by default, Python at most `--max-bytes`. Reopening draws the stored
+  every verifier reads at most 128 MiB by default (Node and Python take `--max-bytes`; `export` says when a packet
+  is larger). Both runtimes refuse the same packets; for a number longer than 4,300 digits or nesting deeper than
+  Python's recursion limit, Python refuses at parsing (`malformed`) where Node may give a later code. Reopening draws the stored
   record after verification; when the verifier does not have the method, the page and `view` say the depths,
   names and word counts are the packet's claims, not computed there.
 - **Pins and budgets.** `fitWithin` keeps pinned passages first, then the ranking. A hard budget is never exceeded:
@@ -47,7 +49,7 @@ scripts/memory/test_harness.mjs`, and `node scripts/sentinel_eval.mjs --check` (
 - **Sentinel result** `sum.sentinel_result.v1`: support (candidate sentences found literally in the source,
   reworded, or with no close source sentence) and survival (source numbers, dates, negations, modals,
   conditions, exceptions and names missing or changed in the candidate; protected details must appear as whole
-  words or numbers, so `$50` is not found inside `$500`), each finding with the spans it has (source, candidate or
+  words or numbers, so `$50` is not found inside `$500`, `$50,000` or `$50.75`), each finding with the spans it has (source, candidate or
   both). A check that did not run makes the result incomplete: `not-checked` (exit 3) unless another check found a
   difference (exit 1), never a pass. The CLI does not compare a file that is not valid UTF-8 (exit 3), since the
   replaced bytes could hide a difference. Sentence order is not compared, and no finding is not evidence of

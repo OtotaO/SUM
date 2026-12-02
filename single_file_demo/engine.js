@@ -203,6 +203,16 @@ export function makeReadingPacket({ source, record, depthIndex = 0, choices = []
 }
 
 const fail = (code, message) => { throw new EngineError(code, message); };
+
+/** Read a packet file's bytes: UTF-8 JSON without a byte order mark, as every verifier requires. */
+export function parsePacketBytes(bytes, name = 'The packet') {
+  if (bytes[0] === 0xEF && bytes[1] === 0xBB && bytes[2] === 0xBF) fail('malformed', `${name} starts with a byte order mark; a packet is UTF-8 JSON without one.`);
+  let text;
+  try { text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes); } catch { fail('malformed', `${name} is not UTF-8.`); }
+  try { return JSON.parse(text); } catch (e) { fail('malformed', `${name} is not JSON: ${e.message}`); }
+}
+// The size every verifier reads by default; export says so when a packet is larger.
+export const MAX_PACKET_BYTES = 128 * 1024 * 1024;
 const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 // Packets are closed: a field this version does not define is refused, so nothing unchecked can ride
 // along under a verified result. Strings other than the text are bounded.
@@ -217,7 +227,7 @@ const STEP_FLAGS = { [UTF8_DECODE_ID]: ['bom_removed', 'invalid_bytes_replaced']
 function checkProvenance(src) {
   if (!Array.isArray(src.representation)) fail('malformed', 'The representation steps are malformed.');
   for (const step of src.representation) {
-    if (!isObj(step) || !Object.hasOwn(STEP_FLAGS, step.id)) fail('malformed', 'A representation step is malformed or unknown.');
+    if (!isObj(step) || typeof step.id !== 'string' || !Object.hasOwn(STEP_FLAGS, step.id)) fail('malformed', 'A representation step is malformed or unknown.');
     closed(step, ['id', ...STEP_FLAGS[step.id]], [], `Representation step ${step.id}`);
     for (const f of STEP_FLAGS[step.id]) if (typeof step[f] !== 'boolean') fail('malformed', `${step.id}.${f} must be true or false.`);
   }
@@ -352,9 +362,13 @@ const WORDISH = /[\p{L}\p{N}]/u;
 // (a currency sign, a period) are not boundary-checked.
 function findBounded(hay, needle) {
   const headWord = WORDISH.test(needle[0]), tailWord = WORDISH.test(needle[needle.length - 1]);
+  const DIGIT = /\p{N}/u, headDigit = DIGIT.test(needle[0]), tailDigit = DIGIT.test(needle[needle.length - 1]);
   for (let at = hay.indexOf(needle); at >= 0; at = hay.indexOf(needle, at + 1)) {
-    const before = at > 0 ? hay[at - 1] : '', after = hay[at + needle.length] || '';
-    if ((!headWord || !before || !WORDISH.test(before)) && (!tailWord || !after || !WORDISH.test(after))) return at;
+    const end = at + needle.length, before = at > 0 ? hay[at - 1] : '', after = hay[end] || '';
+    // A number continues through a separator followed by a digit: "$50" is not in "$50,000" or "$50.75",
+    // and "200" is not in "1,200".
+    const numberGoesOn = (tailDigit && /[.,]/.test(after) && DIGIT.test(hay[end + 1] || '')) || (headDigit && /[.,]/.test(before) && DIGIT.test(hay[at - 2] || ''));
+    if (!numberGoesOn && (!headWord || !before || !WORDISH.test(before)) && (!tailWord || !after || !WORDISH.test(after))) return at;
   }
   return -1;
 }

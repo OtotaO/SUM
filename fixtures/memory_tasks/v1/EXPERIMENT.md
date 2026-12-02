@@ -26,12 +26,14 @@ test, not a result.
 result is clearly unpromising, the uncertainty cannot be resolved within budget, or the preset limit is reached.
 
 **Status: NOT RUN.** No authorized model execution was available in this milestone. What exists and is tested:
-the memory artifact (9 tests: supersession, origin-keyed authority, conflicts resolved only by a later user
-decision, atomic changes, closed fields at every level on import, recovery only through the recipient's
-resolver, refusals) and the harness (3 tests: its sentence-level scorer agrees with 19 hand-labelled correct and
-wrong answers, every question is scored, and the run loop gives the agent an empty working directory and records
-every reply). The scorer is still a set of regular expressions: runs record the answers so they can be re-scored
-or adjudicated by a person. These test the harness, not any agent; no agent was run, and no mock model stands in
+the memory artifact (10 tests: supersession, origin-keyed authority, conflicts resolved only by a later user
+decision, atomic changes, reuse of stored evidence, closed fields at every level on import, recovery only through
+the recipient's resolver, refusals) and the harness (3 tests: its sentence-level scorer agrees with 33
+hand-labelled correct and wrong answers, every question is scored, and each stage runs the agent in a fresh empty
+directory that is removed afterwards, with every reply recorded). The scorer is still a set of regular
+expressions: runs record the answers so they can be re-scored or adjudicated by a person. A conflict is between
+two entries; a third view of an entry already in conflict can be recorded only after that conflict is resolved.
+These test the harness, not any agent; no agent was run, and no mock model stands in
 for one.
 
     node scripts/memory/harness.mjs list

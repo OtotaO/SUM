@@ -71,25 +71,29 @@ export async function addEntry(mem, entry, texts = {}) {
   if (mem.entries.some(x => x.id === e.id)) fail('conflicting_update', `Entry ${e.id} already exists; entries are not overwritten.`);
   if (entry.evidence !== undefined && !Array.isArray(entry.evidence)) fail('usage', 'evidence must be a list.');
   for (const ev of entry.evidence || []) {
-    onlyFields(ev, ['source', 'start', 'end'], 'Evidence');
+    onlyFields(ev, ['source', 'start', 'end', 'quote'], 'Evidence');
     const src = mem.sources.find(s => s.id === ev.source);
     if (!src) fail('span_unknown', `Evidence names unregistered source ${ev.source}.`);
     const text = texts[ev.source];
     if (typeof text !== 'string' || (await sha256Text(text)) !== src.text_sha256) fail('text_hash_mismatch', `The text given for ${ev.source} is not the registered one.`);
+    // Stored evidence can be reused as is: resolveSpan refuses a quote that is not the text at the span.
     e.evidence.push({ source: ev.source, start: ev.start, end: ev.end, quote: resolveSpan(text, ev).text });
   }
   if (e.origin === 'source' && !e.evidence.length) fail('usage', 'An entry whose origin is a source needs evidence from it.');
   let old = null, other = null;
-  if (entry.supersedes !== undefined) {
+  // An absent reference may be written as null.
+  if (entry.supersedes != null) {
     old = mem.entries.find(x => x.id === entry.supersedes);
     if (!old) fail('span_unknown', `Nothing to supersede: ${entry.supersedes}.`);
     if (old.status !== 'active') fail('stale_decision', `${old.id} is already ${old.status}.`);
     checkSupersession(old, e);
   }
-  if (entry.conflicts_with !== undefined) {
+  if (entry.conflicts_with != null) {
     other = mem.entries.find(x => x.id === entry.conflicts_with);
     if (!other) fail('span_unknown', `No entry ${entry.conflicts_with}.`);
-    if (other.status !== 'active') fail('stale_decision', `${other.id} is ${other.status}; only an active entry can be in conflict.`);
+    // A conflict is between two entries; a third view of an entry already in conflict is recorded after that
+    // conflict is resolved.
+    if (other.status !== 'active') fail('stale_decision', `${other.id} is ${other.status}; only an active entry can be put in conflict (resolve the open conflict first).`);
     if (old) fail('usage', 'An entry either supersedes another or conflicts with one, not both.');
   }
   // All checks passed: change the memory.
@@ -178,7 +182,7 @@ function checkMemoryInner(mem) {
   }
   if (mem.next_seq <= last) fail('malformed', 'next_seq is behind the entries.');
   for (const e of mem.entries) {
-    for (const ref of ['supersedes', 'superseded_by', 'conflicts_with', 'resolved_by']) if (e[ref] !== undefined && !byId.has(e[ref])) fail('span_unknown', `${e.id}.${ref} names no entry.`);
+    for (const ref of ['supersedes', 'superseded_by', 'conflicts_with', 'resolved_by']) if (e[ref] != null && !byId.has(e[ref])) fail('span_unknown', `${e.id}.${ref} names no entry.`);
     if (e.supersedes) {
       const old = byId.get(e.supersedes);
       if (old.seq >= e.seq || old.superseded_by !== e.id) fail('malformed', `${e.id} and ${old.id} disagree about supersession.`);

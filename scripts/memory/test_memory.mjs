@@ -127,3 +127,15 @@ test('an imported memory is held to the same rules at every level, and malformed
   const r = await recover(ev, 'd1', () => LEASE);
   assert.deepEqual(Object.keys(r[0]).sort(), ['context', 'end', 'quote', 'source', 'start', 'state', 'text']);
 });
+
+test('stored evidence can be reused, a wrong quote is refused, and null means no reference', async () => {
+  const mem = await leaseMemory();
+  const d2 = mem.entries.find(e => e.id === 'd2');
+  const e = await addEntry(mem, { id: 'd4', kind: 'fact', origin: 'source', text: 'Same date, restated.', evidence: d2.evidence, supersedes: 'd2' }, { lease: LEASE });
+  assert.equal(e.evidence[0].quote, '12 March 2027');
+  await assert.rejects(addEntry(mem, { id: 'd5', kind: 'fact', origin: 'source', text: 'x', evidence: [{ ...d2.evidence[0], quote: '19 March 2027' }] }, { lease: LEASE }), code('span_mismatch'));
+  await addEntry(mem, { id: 'n1', kind: 'fact', origin: 'inferred', text: 'a', supersedes: null, conflicts_with: null });
+  const round = JSON.parse(JSON.stringify(mem));
+  round.entries.at(-1).conflicts_with = null;
+  assert.ok(checkMemory(round));
+});

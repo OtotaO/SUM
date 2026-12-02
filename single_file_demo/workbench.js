@@ -1,5 +1,5 @@
 import { distillRecord, expandRecord } from './distiller.js';
-import { ingest, makeReadingPacket, verifyReadingPacket, openReadingPacket, READING_SCHEMA, READING_SCOPE, EngineError } from './engine.js';
+import { ingest, makeReadingPacket, verifyReadingPacket, openReadingPacket, parsePacketBytes, READING_SCHEMA, READING_SCOPE, MAX_PACKET_BYTES, EngineError } from './engine.js';
 import { DETAIL_SCOPE } from './detail_flags.js';
 import { hashText, compareTexts, makeReviewPacket, verifyReviewPacket, checkRenderBinding, publicJwks, pinPacketKey, keyWarning, quoteKid, receiptFailure } from './review_packet.js';
 
@@ -306,6 +306,7 @@ let distilledRecord = null, distilledSourceInfo = null, openedSource = null;
 // "depth:passage". They sit beside the rule's choice and never change it: the stats line keeps the
 // rule's counts, the running total counts the reader's changes in, and the copy lists them apart. `picked` is the passage last picked in
 // the whole-text view.
+let openedForeign = false; // the shown reading came from a packet whose method this page lacks
 let readerChoice = new Map(), picked = -1, lastPicked = -1, depthIndex = 0, fingerprint = null, announced = '';
 // A long text is drawn a page of passages at a time, so the page stays responsive at any length.
 const RENDER_STEP = 1000;
@@ -418,7 +419,7 @@ function copyText(hash) {
   }
   if (prev !== n - 1) lines.push('[…]');
   const changes = [added.length ? `kept ${added.join(', ')}` : '', removed.length ? `left out ${removed.join(', ')}` : ''].filter(Boolean).join('; ');
-  lines.push('', `Text fingerprint: ${hash || 'computing'}`, `Passages picked by: ${distilled.method}. ${distilled.scope}`,
+  lines.push('', `Text fingerprint: ${hash || 'computing'}`, (openedForeign ? `Passages: drawn as stored in a reading packet whose method (${JSON.stringify(distilled.method).slice(0, 80)}) this page does not have; not computed here. ${READING_SCOPE}` : `Passages picked by: ${distilled.method}. ${distilled.scope}`),
     `Changed by the reader: ${changes || 'none'}`, 'Positions count UTF-16 code units in the text as entered.');
   return lines.join('\n');
 }
@@ -621,6 +622,7 @@ function showDistilled(source, record, sourceInfo, { depth = 0, choices = [], op
     // A reopened reading whose method this page does not have is drawn from the packet's own claims; it
     // keeps the page's scope statement, not the packet's, and says it was not computed here.
     const foreign = opened && opened.selection !== 'reproduced';
+    openedForeign = Boolean(foreign);
     $('distill-scope').textContent = foreign ? READING_SCOPE : distilled.scope;
     $('distill-method').textContent = !opened
       ? `Method ${distilled.method}: computed in this browser, with no model and no network request. Positions count UTF-16 code units.`
@@ -975,7 +977,12 @@ $('packet-file').addEventListener('change', async () => {
     return;
   }
   let text = '';
-  try { text = await file.text(); } catch (e) {
+  try {
+    // The same strict reading as Node and Python: UTF-8 without a byte order mark, nothing replaced.
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    parsePacketBytes(bytes, file.name);
+    text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
+  } catch (e) {
     fillPacketInput(''); // drops any earlier checked packet
     $('packet-file').value = '';
     $('packet-status').textContent = `Could not read ${file.name}: ${e.message}`;
@@ -987,7 +994,6 @@ $('packet-file').addEventListener('change', async () => {
 
 let packetRevision = 0;
 let checkedPacket = null, checkedReading = null;
-const MAX_PACKET_BYTES = 64 * 1024 * 1024;
 $('packet-input').addEventListener('input', () => {
   packetRevision++; checkedPacket = null; checkedReading = null; $('open-packet-btn').disabled = true; $('packet-status').textContent = 'Packet changed. Verify again.';
   if (!fillingFromFile) $('packet-file').value = '';

@@ -11,7 +11,7 @@
 //
 // Conditions to compare, matched on tasks, model, tools and budget: full-context, harness-compaction,
 // rolling-summary, retrieval, sum-memory. No model is called by this file.
-import { readFileSync, writeFileSync, mkdtempSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -39,15 +39,19 @@ export function check(qid, answer) {
 }
 
 function run(agentCmd, condition) {
-  const episodes = [], sandbox = mkdtempSync(path.join(tmpdir(), 'sum-memory-agent-'));
+  const episodes = [];
   for (const task of TASKS.tasks) {
     let memory = null; const answers = {}, usage = { input_tokens: 0, output_tokens: 0, reported: true };
     const t0 = Date.now(); let calls = 0, errors = 0, peakMemoryBytes = 0;
     const replies = [];
     task.stages.forEach((stage, i) => {
       const req = JSON.stringify({ task: task.id, condition, stage_index: i, stage, memory });
-      // The agent runs in an empty directory, so the task files and assertions are not at hand.
-      const r = spawnSync(agentCmd, { shell: true, cwd: sandbox, input: req, encoding: 'utf8', timeout: 600_000, maxBuffer: 64 << 20 });
+      // Each stage runs in a fresh empty directory, removed afterwards: the task files and assertions are not at
+      // hand, and nothing the agent writes carries over except through `memory`.
+      const sandbox = mkdtempSync(path.join(tmpdir(), 'sum-memory-agent-'));
+      let r;
+      try { r = spawnSync(agentCmd, { shell: true, cwd: sandbox, input: req, encoding: 'utf8', timeout: 600_000, maxBuffer: 64 << 20 }); }
+      finally { rmSync(sandbox, { recursive: true, force: true }); }
       calls++;
       let reply;
       try { reply = JSON.parse(r.stdout); } catch { reply = null; }

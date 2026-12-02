@@ -285,3 +285,11 @@ test('compare: when only sentences differ, the account names them and says the d
   assert.match(text, /source-sentence-not-in-candidate: source \[24, 56\)/);
   assert.match(text, /cannot judge/);
 });
+
+test('a protected number is not found inside a longer number', async () => {
+  for (const [src, cand, protect] of [['The deposit is $50 and is due on 1 May.', 'The deposit is $50,000 and is due on 1 May.', '$50'], ['The deposit is $50 and is due on 1 May.', 'The deposit is $50.75 and is due on 1 May.', '$50'], ['Pay 200 now.', 'Pay $1,200 now.', '200'], ['Wait 15 days.', 'Wait 15.5 days.', '15']]) {
+    const r = await compare(src, cand, { protect: [protect] });
+    assert.equal(r.survival.protected_missing, 1, `${protect} in ${cand}`);
+  }
+  assert.equal((await compare('The deposit is $50.', 'The deposit is $50.', { protect: ['$50'] })).survival.protected_missing, 0, 'a sentence end is not a decimal point');
+});

@@ -28,7 +28,7 @@ from pathlib import Path
 from typing import Any
 
 SCHEMA = "sum.reading_packet.v1"
-DEFAULT_MAX_BYTES = 64 * 1024 * 1024
+DEFAULT_MAX_BYTES = 128 * 1024 * 1024
 MAX_TEXT_UNITS = 25_000_000
 
 
@@ -53,6 +53,14 @@ def _is_int(v: Any) -> bool:
     return 0 <= v <= MAX_SAFE
 
 
+def _finite(v: float | int) -> bool:
+    """Finite as a JavaScript number: an integer too large for a double parses to Infinity there."""
+    try:
+        return math.isfinite(float(v))
+    except OverflowError:
+        return False
+
+
 def _closed(obj: Any, required: list[str], optional: list[str], where: str) -> None:
     if not isinstance(obj, dict):
         raise Refused("malformed", f"{where} is not an object.")
@@ -64,10 +72,15 @@ def _closed(obj: Any, required: list[str], optional: list[str], where: str) -> N
             raise Refused("malformed", f"{where} is missing {k}.")
 
 
+def _units(v: str) -> int:
+    """Length in UTF-16 code units, as JavaScript's .length counts it (lone surrogates included)."""
+    return len(v.encode("utf-16-le", "surrogatepass")) // 2
+
+
 def _str(v: Any, where: str, nullable: bool = False) -> None:
     if nullable and v is None:
         return
-    if not isinstance(v, str) or len(v.encode("utf-16-le")) // 2 > MAX_FIELD_CHARS:
+    if not isinstance(v, str) or _units(v) > MAX_FIELD_CHARS:
         raise Refused("malformed", f"{where} must be a string of at most {MAX_FIELD_CHARS} characters.")
 
 
@@ -75,7 +88,7 @@ def _provenance(src: dict) -> None:
     if not isinstance(src.get("representation"), list):
         raise Refused("malformed", "The representation steps are malformed.")
     for step in src["representation"]:
-        if not isinstance(step, dict) or step.get("id") not in STEP_FLAGS:
+        if not isinstance(step, dict) or not isinstance(step.get("id"), str) or step["id"] not in STEP_FLAGS:
             raise Refused("malformed", "A representation step is malformed or unknown.")
         flags = STEP_FLAGS[step["id"]]
         _closed(step, ["id", *flags], [], f"Representation step {step['id']}")
@@ -191,14 +204,14 @@ def check(packet: Any, expect_sha256: str | None = None) -> dict[str, Any]:
     if not isinstance(depths, list) or not depths:
         raise Refused("depth_invalid", "The record has no depths.")
     for i, d in enumerate(depths):
-        if (not isinstance(d, dict) or not isinstance(d.get("label"), str) or len(d["label"].encode("utf-16-le", "surrogatepass")) // 2 > 200
+        if (not isinstance(d, dict) or not isinstance(d.get("label"), str) or _units(d["label"]) > 200
                 or not _is_int(d.get("count")) or not 1 <= d["count"] <= n or not isinstance(d.get("budget"), dict)):
             raise Refused("depth_invalid", f"Depth {i} is malformed.")
         _closed(d, ["count", "label", "budget"], [], f"Depth {i}")
         _closed(d["budget"], ["unit", "amount"], [], f"Depth {i} budget")
         b = d["budget"]
-        if (not isinstance(b["unit"], str) or len(b["unit"]) > 40 or isinstance(b["amount"], bool)
-                or not isinstance(b["amount"], (int, float)) or not math.isfinite(b["amount"])):
+        if (not isinstance(b["unit"], str) or _units(b["unit"]) > 40 or isinstance(b["amount"], bool)
+                or not isinstance(b["amount"], (int, float)) or not _finite(b["amount"])):
             raise Refused("depth_invalid", f"Depth {i} budget is malformed.")
         if i and d["count"] <= depths[i - 1]["count"]:
             raise Refused("depth_invalid", "Depths must grow.")

@@ -187,6 +187,12 @@ AGREEMENT = {
     "invalid UTF-8 byte": ("malformed", lambda: FIXTURE.read_bytes().replace(b"Lease notice", b"Lease \xffnotice", 1)),
     "NaN": ("malformed", lambda: FIXTURE.read_bytes().replace(b'"ranked_count": ', b'"ranked_count": NaN, "x": ', 1)),
     "200,000-deep nesting": ("malformed", lambda: b"[" * 200_000 + b"]" * 200_000),
+    # found by the re-review
+    "representation step id as a list": ("malformed", _edit(lambda p: p["source"]["representation"][0].__setitem__("id", [p["source"]["representation"][0]["id"]]))),
+    "representation step id as an object": ("malformed", _edit(lambda p: p["source"]["representation"][0].__setitem__("id", {}))),
+    "lone surrogate in created_at": (None, lambda: FIXTURE.read_bytes().replace(b'"created_at": "2026-12-02T00:00:00.000Z"', b'"created_at": "\\ud800"', 1)),
+    "budget unit of 21 emoji": ("depth_invalid", _edit(lambda p: p["distillation"]["depths"][0]["budget"].__setitem__("unit", "\U0001F600" * 21))),
+    "401-digit budget amount": ("depth_invalid", lambda: FIXTURE.read_bytes().replace(b'"amount": 0\n', b'"amount": 1' + b"0" * 400 + b"\n", 1)),
 }
 
 

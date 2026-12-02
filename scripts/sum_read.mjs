@@ -25,7 +25,7 @@ process.removeAllListeners('warning');
 process.on('warning', w => { if (w.code !== 'MODULE_TYPELESS_PACKAGE_JSON') console.error(`${w.name}: ${w.message}`); });
 const {
   ingest, distillRecord, readingView, fitWithin, resolveSpan, makeReadingPacket, verifyReadingPacket, openReadingPacket, EngineError,
-  leftBehind, compare, describeComparison,
+  leftBehind, compare, describeComparison, parsePacketBytes, MAX_PACKET_BYTES,
 } = await import('../single_file_demo/engine.js');
 
 const USAGE = readFileSync(new URL(import.meta.url)).toString().split('\n').filter(l => l.startsWith('//   node ')).map(l => l.slice(3)).join('\n');
@@ -54,13 +54,6 @@ async function load(file) {
   const bytes = new Uint8Array(readFileSync(file));
   const ext = (/\.[^.]+$/.exec(file) || [''])[0].toLowerCase();
   return ingest({ bytes, name: basename(file), mediaType: TYPES[ext] || null });
-}
-// Strict UTF-8 JSON without a byte order mark, as the Python checker requires.
-function parsePacketBytes(bytes, name) {
-  if (bytes[0] === 0xEF && bytes[1] === 0xBB && bytes[2] === 0xBF) throw new EngineError('malformed', `${name} starts with a byte order mark; a packet is UTF-8 JSON without one.`);
-  let text;
-  try { text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes); } catch { throw new EngineError('malformed', `${name} is not UTF-8.`); }
-  try { return JSON.parse(text); } catch (e) { throw new EngineError('malformed', `${name} is not JSON: ${e.message}`); }
 }
 const out = (json, value, text) => console.log(json ? JSON.stringify(value, null, 2) : text);
 const passageLine = p => `[${p.start}-${p.end}]${p.state === 'mine' ? ' (kept by reader)' : ''} ${p.text}`;
@@ -104,12 +97,14 @@ async function main() {
       }
     }
     const packet = makeReadingPacket({ source, record, depthIndex: depth, choices, ...(opts.createdAt ? { createdAt: opts.createdAt } : {}) });
-    writeFileSync(opts.out, JSON.stringify(packet, null, 2) + '\n');
-    console.log(`Wrote ${opts.out}: ${record.passages.length} passages, ${record.depths.length} depths, ${choices.length} reader choices, text ${source.text_sha256}.`);
+    const body = JSON.stringify(packet, null, 2) + '\n';
+    writeFileSync(opts.out, body);
+    const size = Buffer.byteLength(body);
+    console.log(`Wrote ${opts.out}: ${record.passages.length} passages, ${record.depths.length} depths, ${choices.length} reader choices, text ${source.text_sha256}.${size > MAX_PACKET_BYTES ? ` It is ${size} bytes, over the ${MAX_PACKET_BYTES}-byte default every verifier reads; a recipient needs --max-bytes, and the page cannot open it.` : ''}`);
   } else if (cmd === 'verify' || cmd === 'view') {
     let result, packet;
     try {
-      const maxBytes = opts.maxBytes === undefined ? 64 * 1024 * 1024 : intArg(opts.maxBytes, '--max-bytes');
+      const maxBytes = opts.maxBytes === undefined ? MAX_PACKET_BYTES : intArg(opts.maxBytes, '--max-bytes');
       if (statSync(target).size > maxBytes) throw new EngineError('too_large', `${basename(target)} is ${statSync(target).size} bytes; this recipient reads at most ${maxBytes}.`);
       packet = parsePacketBytes(new Uint8Array(readFileSync(target)), basename(target));
       result = await verifyReadingPacket(packet);

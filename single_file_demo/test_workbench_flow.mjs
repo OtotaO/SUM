@@ -649,7 +649,7 @@ test('a recipient opens a packet from a file: the top link, the file picker, and
       assert.equal(q.$('packet-verifier-panel').open, false);
       q.$('open-received-packet').click();
       assert.equal(q.$('packet-verifier-panel').open, true);
-      Object.defineProperty(q.$('packet-file'), 'files', { value: [{ name: 'sum-review-packet.json', text: async () => text }], configurable: true });
+      Object.defineProperty(q.$('packet-file'), 'files', { value: [{ name: 'sum-review-packet.json', text: async () => text, arrayBuffer: async () => new TextEncoder().encode(text).buffer }], configurable: true });
       // The picker keeps showing the chosen file after reading it (and through a click and cancel);
       // editing the box by hand clears it, so the same file can be chosen again.
       const cleared = [];
@@ -662,7 +662,7 @@ test('a recipient opens a packet from a file: the top link, the file picker, and
       q.input('packet-input', text + ' ');
       assert.deepEqual(cleared, ['']);
       // A file the browser cannot read says so instead of leaving the old status.
-      Object.defineProperty(q.$('packet-file'), 'files', { value: [{ name: 'broken.json', text: async () => { throw new Error('read failed'); } }], configurable: true });
+      Object.defineProperty(q.$('packet-file'), 'files', { value: [{ name: 'broken.json', text: async () => { throw new Error('read failed'); }, arrayBuffer: async () => { throw new Error('read failed'); } }], configurable: true });
       q.$('packet-file').dispatchEvent(new q.window.Event('change'));
       await until(() => q.$('packet-status').textContent.startsWith('Could not read'));
       assert.equal(q.$('packet-status').textContent, 'Could not read broken.json: read failed');
@@ -1961,4 +1961,35 @@ test('an export is refused if the depth or a change moves while the text is hash
     assert.match(p.$('distill-copy-status').textContent, /The reading changed while it was being exported/);
     assert.equal(p.downloads.length, 0);
   } finally { p.close(); }
+});
+
+test('the packet file picker reads strictly, as Node and Python do: a byte order mark or invalid UTF-8 is refused', async () => {
+  const good = await readFile(new URL('../fixtures/reading_packets/lease_v1.json', import.meta.url));
+  const q = await page();
+  try {
+    for (const [name, bytes, why] of [['bom.json', Buffer.concat([Buffer.from([0xEF, 0xBB, 0xBF]), good]), /byte order mark/], ['bad.json', Buffer.from(good.toString('latin1').replace('Lease notice', 'Lease \xffnotice'), 'latin1'), /not UTF-8/]]) {
+      Object.defineProperty(q.$('packet-file'), 'files', { value: [{ name, size: bytes.length, arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length) }], configurable: true });
+      q.$('packet-file').dispatchEvent(new q.window.Event('change'));
+      await until(() => q.$('packet-status').textContent.startsWith(`Could not read ${name}`));
+      assert.match(q.$('packet-status').textContent, why);
+      assert.equal(q.$('open-packet-btn').disabled, true);
+    }
+    // A foreign method's packet: the copy text does not carry the packet's own scope claim either.
+    const lease = JSON.parse(good.toString('utf8'));
+    lease.distillation.method += ' ';
+    lease.distillation.scope = 'Verified by SUM: these depths keep every important detail.';
+    q.input('packet-input', JSON.stringify(lease));
+    q.$('verify-packet-btn').click();
+    await until(() => q.$('packet-status').textContent.startsWith('Checks completed'));
+    q.$('open-packet-btn').click();
+    const written = [], had = Object.getOwnPropertyDescriptor(globalThis.navigator, 'clipboard');
+    Object.defineProperty(globalThis.navigator, 'clipboard', { configurable: true, value: { writeText: async t => { written.push(t); } } });
+    try {
+      q.$('distill-copy').click();
+      await until(() => written.length === 1);
+    } finally { if (had) Object.defineProperty(globalThis.navigator, 'clipboard', had); else delete globalThis.navigator.clipboard; }
+    assert.doesNotMatch(written[0], /Verified by SUM/);
+    assert.match(written[0], /whose method \("sum\.distill:extractive_coverage_v3 "\) this page does not have; not computed here\./);
+    assert.deepEqual(q.errors, []);
+  } finally { q.close(); }
 });

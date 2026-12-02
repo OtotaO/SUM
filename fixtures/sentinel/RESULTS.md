@@ -34,7 +34,7 @@ on real documents.
   or line end, so a line with a decimal number ("3.1 million") counts as one sentence, which shrinks the support
   denominator; sentence order is not compared, so a candidate that reorders a decision and its later correction
   can come back with no finding. The detail checks are `sum.detail_flags.lexical_v1.1` (`detail_flags.js`, SHA-256
-  `5b22b253…a3efd3e`).
+  `5b22b253…a9efd3e`).
 
 ## Decision by the registered rule
 
