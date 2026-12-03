@@ -41,9 +41,8 @@ The script:
    reconstructs the Gödel state integer from the canonical tome and
    checks it matches the Python-exported state.
 4. **(Browser, manual)** the same `bundle.json` verifies under WebCrypto
-   in `single_file_demo/index.html` (Chrome / Firefox / Safari): serve it
-   with `make demo` (the page's module scripts do not load from a
-   `file://` URL), open http://127.0.0.1:8000/ and paste the bundle.
+   in `single_file_demo/index.html` (Chrome / Firefox / Safari) — open
+   the page and paste the bundle.
 
 `bundle.json` is a generated artifact; it is not checked in (the
 timestamp differs on every run).
