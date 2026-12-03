@@ -353,28 +353,36 @@ export const SENTINEL_RESULT = 'sum.sentinel_result.v1';
 // v1.1 (after the registered v1 run): protected details match only at word and number boundaries, the
 // result counts source sentences with no counterpart, and an incomplete result is labelled as such.
 export const SENTINEL_METHOD = 'sum.sentinel.lexical_v1.1';
-export const SENTINEL_SCOPE = 'Lexical checks only. Support: a candidate sentence counts as supported only when the same sentence appears in the source; a reworded sentence is reported as changed, not as wrong. Survival: numbers, dates, negations, modals, conditions, exceptions and names found in the source are looked for in the candidate, and each protected detail must appear in it as a whole word or number. Sentences are split at end punctuation followed by a space or a line end, so a line with a decimal number or an abbreviation can count as one sentence; sentence order is not compared. These checks do not measure entailment, meaning or accuracy: a finding is a place to look, and no finding is not evidence that the candidate is faithful. A check that did not run makes the result incomplete: it is not-checked unless another check found a difference, and never a pass.';
+export const SENTINEL_SCOPE = 'Lexical checks only. Support: a candidate sentence counts as supported only when the same sentence appears in the source; a reworded sentence is reported as changed, not as wrong. Survival: numbers, dates, negations, modals, conditions, exceptions and names found in the source are looked for in the candidate, and each protected detail must appear in it as a whole word or whole number (a dot, comma, slash, dash or sign next to a digit, or a space or apostrophe before three digits, continues a number, so a part of a date, version or list counts as missing). Sentences are split at end punctuation followed by a space or a line end, so a line with a decimal number or an abbreviation can count as one sentence; sentence order is not compared. These checks do not measure entailment, meaning or accuracy: a finding is a place to look, and no finding is not evidence that the candidate is faithful. A check that did not run makes the result incomplete: it is not-checked unless another check found a difference, and never a pass.';
 
 const normSpace = t => t.replace(/\s+/g, ' ').trim();
 const WORDISH = /[\p{L}\p{N}]/u;
+// A protected number counts only as a whole number. These continue a number past either edge of the protected
+// text: a dot, comma, slash, dash or sign next to a digit ("50.75", "0,5%", "₹10,00,000", "1/2", "3-5",
+// "-5%"), and a space, no-break space or apostrophe before exactly three digits ("1 200 000", "1'200").
+// Punctuation at an edge of the protected text is checked against the digits beyond it ("$50." is not in
+// "$50.75"). Errors go to false alarms: a part of a dotted date or a list ("12" in "12.03.2027", "15" in
+// "10,15") is reported missing, so protect such a date or list whole.
+const DIGIT = /\p{N}/u, SIGN = /[-+‐-–−]/u;
+const JOIN = /[.,/٫٬\-+‐-–−]/u, GROUP = /['’   ]/u;
+const EDGE = "[.,/\\u066B\\u066C'\\u2019\\-+\\u2010-\\u2013\\u2212]*";
+const TAIL = new RegExp(`\\p{N}(${EDGE})$`, 'u'), HEAD = new RegExp(`^(${EDGE})\\p{N}`, 'u'), THREE = /^\p{N}{3}(?!\p{N})/u;
+function numberGoesOn(hay, needle, at, end) {
+  const before = hay[at - 1] || '', after = hay[end] || '';
+  const tail = TAIL.exec(needle), head = HEAD.exec(needle);
+  if (tail && (tail[1] ? DIGIT.test(after)
+    : JOIN.test(after) && DIGIT.test(hay[end + 1] || '') || GROUP.test(after) && THREE.test(hay.slice(end + 1, end + 6)))) return true;
+  if (head) return head[1] ? DIGIT.test(before) || SIGN.test(before)
+    : JOIN.test(before) || GROUP.test(before) && DIGIT.test(hay[at - 2] || '') && THREE.test(hay.slice(at, at + 5));
+  return !WORDISH.test(needle[0]) && SIGN.test(before); // "-$50" for "$50"
+}
 // The first occurrence of `needle` that is not part of a longer word or number: "$50" does not match
-// inside "$500", nor "12 March 2027" inside "112 March 20270". Edges that are not letters or digits
-// (a currency sign, a period) are not boundary-checked.
-const DIGIT = /\p{N}/u;
+// inside "$500", nor "12 March 2027" inside "112 March 20270".
 function findBounded(hay, needle) {
   const headWord = WORDISH.test(needle[0]), tailWord = WORDISH.test(needle[needle.length - 1]);
-  const headDigit = DIGIT.test(needle[0]), tailDigit = DIGIT.test(needle[needle.length - 1]);
   for (let at = hay.indexOf(needle); at >= 0; at = hay.indexOf(needle, at + 1)) {
     const end = at + needle.length, before = at > 0 ? hay[at - 1] : '', after = hay[end] || '';
-    // A protected number counts only as a whole number: a dot with a digit on the other side ("50.75", "0.5%",
-    // "1.200.000", "3.2.1", "12.03.2027") or a comma before exactly three digits ("50,000", "1,200") continues it,
-    // on either side. So "$50" is not in "$50.75", "5%" is not in "0.5%", "clause 3.2" is not in "clause 3.2.1",
-    // and a part of a dotted date is reported missing (protect the whole date). A comma before anything but
-    // exactly three digits is a list ("10,15", "1,2,3") and does not join numbers.
-    const rest = hay.slice(end, end + 5), lead = hay.slice(Math.max(0, at - 2), at);
-    const numberGoesOn = tailDigit && (/^\.\p{N}/u.test(rest) || /^,\d{3}(?!\d)/.test(rest))
-      || headDigit && (/\p{N}\.$/u.test(lead) || /\d,$/.test(lead) && /^\d{3}(?!\d)/.test(hay.slice(at, at + 4)));
-    if (!numberGoesOn && (!headWord || !before || !WORDISH.test(before)) && (!tailWord || !after || !WORDISH.test(after))) return at;
+    if (!numberGoesOn(hay, needle, at, end) && (!headWord || !before || !WORDISH.test(before)) && (!tailWord || !after || !WORDISH.test(after))) return at;
   }
   return -1;
 }

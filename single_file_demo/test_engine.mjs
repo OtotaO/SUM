@@ -287,16 +287,33 @@ test('compare: when only sentences differ, the account names them and says the d
 });
 
 test('a protected number is not found inside a longer number', async () => {
-  for (const [src, cand, protect] of [['The deposit is $50 and is due on 1 May.', 'The deposit is $50,000 and is due on 1 May.', '$50'], ['The deposit is $50 and is due on 1 May.', 'The deposit is $50.75 and is due on 1 May.', '$50'], ['Pay 200 now.', 'Pay $1,200 now.', '200'], ['Wait 15 days.', 'Wait 15.5 days.', '15'], ['The rate is 5%.', 'The rate is 0.5%.', '5%'], ['The rate is 5%.', 'The rate is 2.5%.', '5%'], ['Pay 75 now.', 'Pay 50.75 now.', '75'], ['Wait 30 days.', 'Wait 2.30 days.', '30 days'], ['Pay 200 now.', 'Pay 1.200 now.', '200'], ['The price is €1.200.', 'The price is €1.200.000.', '€1.200'], ['See clause 3.2 now.', 'See clause 3.2.1 now.', 'clause 3.2'], ['Pay 200 now.', 'Pay 1.200.000 now.', '200'], ['Pay 1,200 now.', 'Pay 1,200,000 now.', '1,200']]) {
+  // Each found inside a longer number before the PR critic rounds; each must be reported missing.
+  for (const [src, cand, protect] of [
+    ['The deposit is $50 and is due on 1 May.', 'The deposit is $50,000 and is due on 1 May.', '$50'], ['The deposit is $50 and is due on 1 May.', 'The deposit is $50.75 and is due on 1 May.', '$50'],
+    ['Pay 200 now.', 'Pay $1,200 now.', '200'], ['Wait 15 days.', 'Wait 15.5 days.', '15'], ['The rate is 5%.', 'The rate is 0.5%.', '5%'], ['The rate is 5%.', 'The rate is 2.5%.', '5%'],
+    ['Pay 75 now.', 'Pay 50.75 now.', '75'], ['Wait 30 days.', 'Wait 2.30 days.', '30 days'], ['Pay 200 now.', 'Pay 1.200 now.', '200'],
+    ['The price is €1.200.', 'The price is €1.200.000.', '€1.200'], ['See clause 3.2 now.', 'See clause 3.2.1 now.', 'clause 3.2'], ['Pay 200 now.', 'Pay 1.200.000 now.', '200'], ['Pay 1,200 now.', 'Pay 1,200,000 now.', '1,200'],
+    // decimal commas, lakh grouping, space, no-break space and apostrophe groups
+    ['The rate is 5%.', 'The rate is 0,5%.', '5%'], ['Pay €50 now.', 'Pay €50,75 now.', '€50'], ['Pay 1.200 now.', 'Pay 1.200,50 now.', '1.200'], ['Pay ₹10 now.', 'Pay ₹10,00,000 now.', '₹10'],
+    ['The price is €1 200.', 'The price is €1 200 000.', '€1 200'], ['The price is €1 200.', 'The price is €1 200 000.', '€1 200'], ["Pay CHF 1'200.", "Pay CHF 1'200'000.", "CHF 1'200"], ['Pay 200 now.', "Pay 1'200 now.", '200'],
+    // punctuation at an edge of the protected text
+    ['Pay $50. Done.', 'Pay $50.75 now.', 'Pay $50.'], ['See clause 3. Now.', 'See clause 3.2 now.', 'clause 3.'], ['Pay .75 now.', 'Pay 50.75 now.', '.75'],
+    // other digits and separators, a leading dot, fractions, ranges and signs
+    ['Pay ２００ now.', 'Pay １,２００ now.', '２００'], ['Pay ٥ now.', 'Pay ٠٫٥ now.', '٥'], ['Pay 200 now.', 'Pay 1٬200 now.', '200'], ['The rate is 5%.', 'The rate is .5%.', '5%'],
+    ['Wait 2 days.', 'Wait 1/2 days.', '2 days'], ['Change is 5%.', 'Change is -5%.', '5%'], ['Change is 5%.', 'Change is −5%.', '5%'], ['Pay $50.', 'Pay -$50.', '$50'],
+  ]) {
     const r = await compare(src, cand, { protect: [protect] });
     assert.equal(r.survival.protected_missing, 1, `${protect} in ${cand}`);
   }
-  assert.equal((await compare('The deposit is $50.', 'The deposit is $50.', { protect: ['$50'] })).survival.protected_missing, 0, 'a sentence end is not a decimal point');
-  for (const [t, p] of [['The lease ends on 12.03.2027.', '12.03.2027'], ['See clauses 10,15 and 20.', '15'], ['See clauses 10,15 and 20.', '10'], ['Items 1,2,3 apply.', '3'], ['Codes 4.20.3 apply.', '4.20.3'], ['Pay 50.75.', '50.75'], ['Pay $1,200.', '$1,200']]) {
+  // A whole number is found, including with its own punctuation.
+  for (const [t, p] of [['The deposit is $50.', '$50'], ['The lease ends on 12.03.2027.', '12.03.2027'], ['Codes 4.20.3 apply.', '4.20.3'], ['Pay 50.75.', '50.75'], ['Pay $1,200.', '$1,200'],
+    ['Rent is $1,200 per month.', '$1,200'], ['On 5 March 2027, rent is due.', '5 March 2027'], ['Pay .75 now.', '.75'], ['The price is €1 200.', '€1 200'], ['A 3-year lease.', '3-year'], ['Pay $50.', '$50.'], ['See clauses 10,15 and 20.', '10,15']]) {
     assert.equal((await compare(t, t, { protect: [p] })).survival.protected_missing, 0, `${p} in an identical "${t}"`);
   }
-  // Only whole numbers count, so a part of a dotted number is reported for a person to look at, even in identical text.
-  for (const [t, p] of [['Meet at 9.30.', '30'], ['The lease ends on 12.03.2027.', '12'], ['The lease ends on 12.03.2027.', '03'], ['The lease ends on 12.03.2027.', '2027'], ['Codes 4.20.3 apply.', '20'], ['Codes 4.20.3 apply.', '4.20']]) {
+  // Errors go to false alarms: a part of a dotted date, a version, a time or a list is reported missing even in identical text.
+  for (const [t, p] of [['Meet at 9.30.', '30'], ['The lease ends on 12.03.2027.', '12'], ['The lease ends on 12.03.2027.', '03'], ['The lease ends on 12.03.2027.', '2027'], ['Codes 4.20.3 apply.', '20'],
+    ['Codes 4.20.3 apply.', '4.20'], ['See clauses 10,15 and 20.', '15'], ['See clauses 10,15 and 20.', '10'], ['Items 1,2,3 apply.', '3'], ['Rooms 100,200,300.', '200']]) {
     assert.equal((await compare(t, t, { protect: [p] })).survival.protected_missing, 1, `${p} in an identical "${t}"`);
   }
 });
+
