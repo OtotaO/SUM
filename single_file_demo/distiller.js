@@ -106,7 +106,9 @@ function terms(text, start, end, inert) {
   const found = [];
   for (const m of text.slice(start, end).matchAll(/[\p{L}\p{N}]+(?:['’]\p{L}+)?/gu)) {
     if (inert[start + m.index]) continue;
-    let key = m[0].toLocaleLowerCase('en').replace(/['’]s$/u, '');
+    // toLowerCase is the locale-independent full case mapping, the same as toLocaleLowerCase('en')
+    // (English has no tailoring) at a fraction of the cost.
+    let key = m[0].toLowerCase().replace(/['’]s$/u, '');
     if (STOP.has(key) || /^\p{N}+$/u.test(key) || (key.length < 3 && !/\p{N}/u.test(key))) continue;
     found.push({ key, start: start + m.index, end: start + m.index + m[0].length });
   }
@@ -191,7 +193,11 @@ function countWords(text, start, end) {
   return n;
 }
 
-export function distill(text) {
+// The compact record a distillation is built from: the passages in source order as [start, end,
+// words], the ranking, how many passages the coverage rule chose, each depth as a prefix count of
+// the ranking, and the tags. distill() expands this record; a reading packet stores it, and
+// reopening the packet expands the stored record without running the method again.
+export function distillRecord(text) {
   const spans = passages(text);
   const inert = inertMask(text);
   const spanTerms = spans.map(s => terms(text, s.start, s.end, inert));
@@ -203,12 +209,25 @@ export function distill(text) {
   spanTerms.forEach(list => list.forEach(t => { if (!first.has(t.key)) first.set(t.key, t); }));
   const weight = new Map([...df].map(([k, c]) => [k, c - 1]));
   const order = rankPassages(spanKeys, weight);
-  const rank = new Int32Array(spans.length); order.forEach((idx, r) => { rank[idx] = r; });
   const words = spans.map(sp => countWords(text, sp.start, sp.end));
+  const depths = depthCounts(order.map(i => spans[i].end - spans[i].start), order.map(i => words[i]));
+  const tags = [...df].filter(([, c]) => c >= 2)
+    .sort((a, b) => b[1] - a[1] || first.get(a[0]).start - first.get(b[0]).start)
+    .slice(0, 8)
+    .map(([k, c]) => { const t = first.get(k); return { start: t.start, end: t.end, passages: c }; });
+  return { method: DISTILLER_ID, offset_unit: 'utf16-code-unit', scope: DISTILL_SCOPE,
+    passages: spans.map((s, i) => [s.start, s.end, words[i]]), ranking: [...order], ranked_count: order.ranked, depths, tags };
+}
+
+// The reader's view of a record: per depth, the passages kept and left out (built when read, so a
+// long text keeps one ranking rather than a copy of every passage per depth), with totals.
+export function expandRecord(text, record) {
+  const spans = record.passages.map(([start, end]) => ({ start, end }));
+  const words = record.passages.map(p => p[2]);
+  const order = record.ranking;
+  const rank = new Int32Array(spans.length); order.forEach((idx, r) => { rank[idx] = r; });
   const passage = (s, index) => ({ index, start: s.start, end: s.end, words: words[index], text: text.slice(s.start, s.end) });
-  // A depth's passage lists are built when read, not stored, so a long text keeps
-  // one ranking rather than a copy of every passage per depth.
-  const depths = depthCounts(order.map(i => spans[i].end - spans[i].start), order.map(i => words[i])).map(({ count, label, budget }) => {
+  const depths = record.depths.map(({ count, label, budget }) => {
     let chars = 0, kept_words = 0;
     for (let r = 0; r < count; r++) { const i = order[r]; chars += spans[i].end - spans[i].start; kept_words += words[i]; }
     const depth = { label, count, budget, chars, words: kept_words };
@@ -216,11 +235,12 @@ export function distill(text) {
     Object.defineProperty(depth, 'left_out', { enumerable: true, get: () => spans.flatMap((s, i) => (rank[i] < count ? [] : [passage(s, i)])) });
     return depth;
   });
-  const tags = [...df].filter(([, c]) => c >= 2)
-    .sort((a, b) => b[1] - a[1] || first.get(a[0]).start - first.get(b[0]).start)
-    .slice(0, 8)
-    .map(([k, c]) => { const t = first.get(k); return { text: text.slice(t.start, t.end), start: t.start, end: t.end, passages: c }; });
-  return { method: DISTILLER_ID, offset_unit: 'utf16-code-unit', scope: DISTILL_SCOPE, passage_count: spans.length,
+  const tags = record.tags.map(t => ({ text: text.slice(t.start, t.end), start: t.start, end: t.end, passages: t.passages }));
+  return { method: record.method, offset_unit: record.offset_unit, scope: record.scope, passage_count: spans.length,
     total_chars: spans.reduce((a, s) => a + s.end - s.start, 0), total_words: words.reduce((a, b) => a + b, 0),
-    ranked_count: order.ranked, tags, depths };
+    ranked_count: record.ranked_count, tags, depths };
+}
+
+export function distill(text) {
+  return expandRecord(text, distillRecord(text));
 }

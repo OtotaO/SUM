@@ -1,0 +1,193 @@
+{
+  "schema": "sum.reading_packet.v1",
+  "verification_guide": "Open this file in the SUM workbench (the packet verifier accepts it), or in Node: import { verifyReadingPacket } from single_file_demo/engine.js, or run node scripts/sum_read.mjs verify <file>. Verification recomputes the text hash, checks that every passage is a span of the included text, and, where the verifier has the same method, runs the method again and compares. The packet is unsigned and nothing in it establishes who made it.",
+  "created_at": "2026-12-02T00:00:00.000Z",
+  "source": {
+    "text": "# Lease notice\n\nThe tenant must pay rent by 5 March 2027. Rent is $1,200 per month.\nThe deposit is refundable unless rent is overdue by more than 30 days.\nThe landlord may enter the flat only with 24 hours notice, except in an emergency.\n\n## Correction\n\nThe rent deadline moved: the tenant must pay rent by 12 March 2027, not 5 March.\nLate rent costs $50 per week. The landlord may not raise the rent before 2028.\nThe deposit is refundable unless rent is overdue by more than 30 days.\n",
+    "text_sha256": "sha256-ade1604137a998b4f096a106e3d6c1c11f86bf7d56ffa9c9fc28419b635f426b",
+    "representation": [
+      {
+        "id": "sum.utf8_decode.v1",
+        "bom_removed": false,
+        "invalid_bytes_replaced": false
+      },
+      {
+        "id": "sum.newlines_lf.v1",
+        "changed": false
+      }
+    ],
+    "received": {
+      "kind": "file",
+      "name": "lease.md",
+      "media_type": "text/markdown",
+      "byte_length": 485,
+      "bytes_sha256": "sha256-ade1604137a998b4f096a106e3d6c1c11f86bf7d56ffa9c9fc28419b635f426b"
+    }
+  },
+  "distillation": {
+    "method": "sum.distill:extractive_coverage_v3",
+    "offset_unit": "utf16-code-unit",
+    "scope": "Every passage shown is copied from your text at the stated position; nothing is written or paraphrased by a model. Which passages appear at each depth is a word-coverage heuristic. It does not measure importance, meaning or accuracy, and a passage left out may matter more than one kept.",
+    "passages": [
+      [
+        0,
+        14,
+        2
+      ],
+      [
+        16,
+        57,
+        9
+      ],
+      [
+        58,
+        83,
+        6
+      ],
+      [
+        84,
+        154,
+        13
+      ],
+      [
+        155,
+        237,
+        15
+      ],
+      [
+        239,
+        252,
+        1
+      ],
+      [
+        254,
+        334,
+        16
+      ],
+      [
+        335,
+        364,
+        6
+      ],
+      [
+        365,
+        413,
+        9
+      ],
+      [
+        414,
+        484,
+        13
+      ]
+    ],
+    "ranking": [
+      3,
+      1,
+      4,
+      0,
+      2,
+      5,
+      6,
+      7,
+      8,
+      9
+    ],
+    "ranked_count": 3,
+    "depths": [
+      {
+        "count": 1,
+        "label": "headline",
+        "budget": {
+          "unit": "share",
+          "amount": 0
+        }
+      },
+      {
+        "count": 2,
+        "label": "summary",
+        "budget": {
+          "unit": "share",
+          "amount": 0.25
+        }
+      },
+      {
+        "count": 5,
+        "label": "half",
+        "budget": {
+          "unit": "share",
+          "amount": 0.5
+        }
+      },
+      {
+        "count": 10,
+        "label": "full text",
+        "budget": {
+          "unit": "share",
+          "amount": 1
+        }
+      }
+    ],
+    "tags": [
+      {
+        "start": 36,
+        "end": 40,
+        "passages": 7
+      },
+      {
+        "start": 8,
+        "end": 14,
+        "passages": 2
+      },
+      {
+        "start": 20,
+        "end": 26,
+        "passages": 2
+      },
+      {
+        "start": 32,
+        "end": 35,
+        "passages": 2
+      },
+      {
+        "start": 46,
+        "end": 51,
+        "passages": 2
+      },
+      {
+        "start": 88,
+        "end": 95,
+        "passages": 2
+      },
+      {
+        "start": 99,
+        "end": 109,
+        "passages": 2
+      },
+      {
+        "start": 110,
+        "end": 116,
+        "passages": 2
+      }
+    ]
+  },
+  "reader": {
+    "depth_index": 1,
+    "choices": [
+      {
+        "depth_index": 1,
+        "passage": 6,
+        "start": 254,
+        "end": 334,
+        "choice": "add"
+      },
+      {
+        "depth_index": 1,
+        "passage": 3,
+        "start": 84,
+        "end": 154,
+        "choice": "drop"
+      }
+    ]
+  },
+  "disclosure": "A reading packet carries a text, the passages a deterministic method picked from it at each depth, and the reader's own keep and leave-out choices. It is unsigned: its hash shows only that the text was not changed after the hash was taken, not who made the packet. Every passage is a span of the included text. Which passages a depth keeps is a word-coverage heuristic; it does not measure importance, meaning or accuracy, and a passage left out may matter more than one kept."
+}
