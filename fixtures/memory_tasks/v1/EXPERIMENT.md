@@ -28,9 +28,10 @@ result is clearly unpromising, the uncertainty cannot be resolved within budget,
 **Status: NOT RUN.** No authorized model execution was available in this milestone. What exists and is tested:
 the memory artifact (10 tests: supersession, origin-keyed authority, conflicts resolved only by a later user
 decision, atomic changes, reuse of stored evidence, closed fields at every level on import, recovery only through
-the recipient's resolver, refusals) and the harness (3 tests: its sentence-level scorer agrees with 33
-hand-labelled correct and wrong answers, every question is scored, and each stage runs the agent in a fresh empty
-directory that is removed afterwards, with every reply recorded). The scorer is a set of regular
+the recipient's resolver, refusals) and the harness (4 tests: its sentence-level scorer agrees with 33
+hand-labelled correct and wrong answers, every question is scored, each stage runs the agent in a fresh empty
+directory that is removed afterwards, with every reply recorded, and a directory the agent leaves read-only does not
+end the run; a removal that still fails is recorded as a warning on the episode). The scorer is a set of regular
 expressions validated only on answers its author wrote, and it still mis-scores three known answers (two missed
 payments, one false alarm; listed in the test file), so a person decides the outcome from the recorded answers. A conflict is between
 two entries; a third view of an entry already in conflict can be recorded only after that conflict is resolved.

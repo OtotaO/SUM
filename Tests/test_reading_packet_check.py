@@ -210,6 +210,7 @@ AGREEMENT = {
     "representation step id as an object": ("malformed", _edit(lambda p: p["source"]["representation"][0].__setitem__("id", {}))),
     "lone surrogate in created_at": (None, lambda: FIXTURE.read_bytes().replace(b'"created_at": "2026-12-02T00:00:00.000Z"', b'"created_at": "\\ud800"', 1)),
     "lone surrogate in a foreign method's name": (None, _edit(lambda p: p["distillation"].__setitem__("method", p["distillation"]["method"] + "\ud800"))),
+    "lone surrogate in a depth label (foreign method)": (None, _edit(lambda p: (p["distillation"].__setitem__("method", "other.method"), p["distillation"]["depths"][0].__setitem__("label", p["distillation"]["depths"][0]["label"] + "\ud800")))),
     "budget unit of 21 emoji": ("depth_invalid", _edit(lambda p: p["distillation"]["depths"][0]["budget"].__setitem__("unit", "\U0001F600" * 21))),
     "401-digit budget amount": ("depth_invalid", lambda: FIXTURE.read_bytes().replace(b'"amount": 0\n', b'"amount": 1' + b"0" * 400 + b"\n", 1)),
 }
@@ -231,6 +232,11 @@ def test_node_and_python_agree_on_edge_cases(tmp_path, name):
         assert py.returncode == 1, py.stdout + py.stderr
         assert json.loads(node.stdout)["code"] == code, node.stdout
         assert json.loads(py.stdout)["code"] == code, py.stdout
+    # The plain output, with a depth drawn, gives the same outcome as --json in both runtimes.
+    node_plain = _node("view", str(f), "--depth", "0")
+    py_plain = subprocess.run([sys.executable, str(REPO / "scripts" / "reading_packet_check.py"), str(f), "--depth", "0"], capture_output=True, text=True, timeout=120, check=False)
+    assert node_plain.returncode == node.returncode, node_plain.stdout + node_plain.stderr
+    assert py_plain.returncode == py.returncode, py_plain.stdout + py_plain.stderr
 
 
 @needs_node

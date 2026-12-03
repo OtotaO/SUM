@@ -308,6 +308,13 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--depth", type=int, help="also print this depth as stored")
     ap.add_argument("--json", action="store_true")
     a = ap.parse_args(argv)
+    # A packet Node accepts can hold a lone surrogate in a label or name (JavaScript strings allow it); plain
+    # output writes it as a backslash escape rather than failing after the check, which would exit as refused.
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(errors="backslashreplace")
+        except (AttributeError, ValueError):
+            pass
     path = Path(a.packet)
     try:
         size = path.stat().st_size
