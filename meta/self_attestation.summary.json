@@ -1,25 +1,25 @@
 {
   "schema": "sum.self_attestation.v1",
-  "issued_at": "2026-12-03T00:28:34Z",
+  "issued_at": "2026-12-03T01:08:05Z",
   "doc_count": 6,
   "docs": [
     {
       "path": "README.md",
-      "source_uri": "sha256:855fdd649da9a5b4ab904ece75d52cc410454fe9f75a44172423c5a489342cb8",
+      "source_uri": "sha256:c79458ad6fefc818dba0756c2df76877944ebfd77b00156b2bb03cc3d89e2f8e",
       "input_format": "markdown",
       "converter": "passthrough",
-      "markdown_sha256": "855fdd649da9a5b4ab904ece75d52cc410454fe9f75a44172423c5a489342cb8",
+      "markdown_sha256": "c79458ad6fefc818dba0756c2df76877944ebfd77b00156b2bb03cc3d89e2f8e",
       "axiom_count": 53,
       "state_integer_digits": 996
     },
     {
       "path": "CHANGELOG.md",
-      "source_uri": "sha256:471f625105064514eb9b5fcf72ac226211a0fe9d883e1e203bfe6fe4f98d3716",
+      "source_uri": "sha256:da41b343df0bdad7b414640bdfb759206fec0c5cabe5046eed31e66a42da7c39",
       "input_format": "markdown",
       "converter": "passthrough",
-      "markdown_sha256": "471f625105064514eb9b5fcf72ac226211a0fe9d883e1e203bfe6fe4f98d3716",
-      "axiom_count": 695,
-      "state_integer_digits": 13093
+      "markdown_sha256": "da41b343df0bdad7b414640bdfb759206fec0c5cabe5046eed31e66a42da7c39",
+      "axiom_count": 697,
+      "state_integer_digits": 13131
     },
     {
       "path": "docs/PROOF_BOUNDARY.md",
