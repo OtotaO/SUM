@@ -64,10 +64,9 @@ xruntime-adversarial:  ## Cross-runtime rejection-matrix A1-A8 (Python ↔ Node)
 fortress:  ## 21-check fortress gate (pure-math invariants).
 	$(PYTHON) scripts/verify_fortress.py --json
 
-demo:  ## Open the single-file demo in the default browser.
-	@command -v open >/dev/null && open single_file_demo/index.html || \
-	 command -v xdg-open >/dev/null && xdg-open single_file_demo/index.html || \
-	 echo "Open single_file_demo/index.html in your browser"
+demo:  ## Serve the single-file demo at http://127.0.0.1:8000/ (its module scripts do not load from file://).
+	@echo "Open http://127.0.0.1:8000/ in your browser; Ctrl-C stops the server."
+	$(PYTHON) -m http.server 8000 --bind 127.0.0.1 -d single_file_demo
 
 wheel:  ## Build sdist + wheel into dist/.
 	$(PYTHON) -m pip install --upgrade --quiet build

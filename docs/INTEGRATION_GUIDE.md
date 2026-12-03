@@ -70,8 +70,8 @@ PY
 # Node verifier (no install required if you have node + the standalone bundle)
 node standalone_verifier/verify.js bundle.json
 
-# Browser verifier (offline, paste-and-verify)
-open single_file_demo/index.html
+# Browser verifier (offline, paste-and-verify): serve the page, then open http://127.0.0.1:8000/
+python3 -m http.server 8000 --bind 127.0.0.1 -d single_file_demo
 ```
 
 All three produce byte-identical accept/reject outcomes per the K1–K4 cross-runtime gate matrix (see [`PROOF_BOUNDARY.md`](PROOF_BOUNDARY.md) §1.3.1).
@@ -235,8 +235,8 @@ PY
 # Node — single file, no install
 node standalone_verifier/verify.js bundle.json
 
-# Browser — open the single-file demo, paste the bundle
-open single_file_demo/index.html
+# Browser: serve the single-file demo, open http://127.0.0.1:8000/, paste the bundle
+python3 -m http.server 8000 --bind 127.0.0.1 -d single_file_demo
 ```
 
 Python and Node are kept byte-equivalent by the K1 / K1-multiword / K2 / K3 / K4 cross-runtime gate and the A1–A8 rejection matrix, which run on every PR; gate failures block merges. The browser demo runs the same checks, but no browser engine runs in CI. See [`PROOF_BOUNDARY.md`](PROOF_BOUNDARY.md) §1.3.1 for the formal statement.
