@@ -350,7 +350,7 @@ make xruntime             # cross-runtime K1/K1-mw/K2/K3/K4 (Python ↔ Node)
 make xruntime-adversarial # rejection-matrix A1–A8
 make fortress             # 21-check pure-math invariants
 make smoke                # fresh-venv install + attest|verify round-trip
-make demo                 # open the single-file browser demo
+make demo                 # serve the single-file browser demo on 127.0.0.1:8000
 ```
 
 CI runs the full suite on every push (`.github/workflows/quantum-ci.yml`); the `cross-runtime-harness` job runs K1–K4 + A1–A8 (Python ↔ Node) on Node 22, and a separate job runs the browser workbench tests under jsdom (no browser engine); `pypi-install-smoke` builds the wheel and runs `echo prose | sum attest | sum verify` in a throwaway venv.
