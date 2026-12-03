@@ -114,7 +114,7 @@ from sum_verify._policy import (
 # Version of THIS verify surface + the wire formats it accepts. SemVer.
 # Bump minor when a new supported schema is added; major on a
 # backwards-incompatible change to an accepted format or the public API.
-__version__ = "2.0.0"
+__version__ = "2.1.0"
 
 SUPPORTED_SCHEMAS: tuple[str, ...] = (
     MEANING_RISK_SCHEMA,
