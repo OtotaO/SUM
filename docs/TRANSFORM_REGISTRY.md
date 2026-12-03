@@ -165,7 +165,7 @@ key = sha256( JCS({
 
 The provider is included so BYO-keys / operator-funded renders of the same `(transform, input, parameters)` don't serve cross-provider stale entries. The receipt's `provider` field already reflects what served, so HIT/MISS semantics match the trust-loop guarantees.
 
-Cache HIT serves the original transform_receipt verbatim, preserving `signed_at` per §1.3 of the receipt format spec.
+Cache HIT would serve the original transform_receipt verbatim, preserving `signed_at` per §1.4 of the receipt format spec.
 
 ---
 

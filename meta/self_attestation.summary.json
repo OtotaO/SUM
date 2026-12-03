@@ -1,6 +1,6 @@
 {
   "schema": "sum.self_attestation.v1",
-  "issued_at": "2026-11-30T11:35:48Z",
+  "issued_at": "2026-12-02T20:19:23Z",
   "doc_count": 6,
   "docs": [
     {
@@ -14,10 +14,10 @@
     },
     {
       "path": "CHANGELOG.md",
-      "source_uri": "sha256:5b81de349a560718f11cd4af611b02162887044fdb8b90e1cce4056a1ba9ef8b",
+      "source_uri": "sha256:742fa7969d0b953b9528c78ef88372f7ce5c7358b83f524cc878af5578315d75",
       "input_format": "markdown",
       "converter": "passthrough",
-      "markdown_sha256": "5b81de349a560718f11cd4af611b02162887044fdb8b90e1cce4056a1ba9ef8b",
+      "markdown_sha256": "742fa7969d0b953b9528c78ef88372f7ce5c7358b83f524cc878af5578315d75",
       "axiom_count": 693,
       "state_integer_digits": 13054
     },
@@ -41,21 +41,21 @@
     },
     {
       "path": "docs/RENDER_RECEIPT_FORMAT.md",
-      "source_uri": "sha256:699c5b54d22daad986bd5910061af63589a2fca425b6c6564c8e33af9f822812",
+      "source_uri": "sha256:ecfd3e6c0b90a6d0fdc8d25e74201b767a6d108ae4dbff9813eea6460d513f39",
       "input_format": "markdown",
       "converter": "passthrough",
-      "markdown_sha256": "699c5b54d22daad986bd5910061af63589a2fca425b6c6564c8e33af9f822812",
+      "markdown_sha256": "ecfd3e6c0b90a6d0fdc8d25e74201b767a6d108ae4dbff9813eea6460d513f39",
       "axiom_count": 70,
       "state_integer_digits": 1318
     },
     {
       "path": "docs/TRANSFORM_RECEIPT_FORMAT.md",
-      "source_uri": "sha256:12877d1fee0ba291c0102edb3333ef302524babc3292dbbc317b0227f8a62dd9",
+      "source_uri": "sha256:d558ab6050fdf3ec33622bcd605b6b131cbcf9e0ea434d8870807fa92226d6aa",
       "input_format": "markdown",
       "converter": "passthrough",
-      "markdown_sha256": "12877d1fee0ba291c0102edb3333ef302524babc3292dbbc317b0227f8a62dd9",
-      "axiom_count": 44,
-      "state_integer_digits": 830
+      "markdown_sha256": "d558ab6050fdf3ec33622bcd605b6b131cbcf9e0ea434d8870807fa92226d6aa",
+      "axiom_count": 43,
+      "state_integer_digits": 810
     }
   ],
   "jsonl_path": "meta/self_attestation.jsonl",
