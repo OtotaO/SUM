@@ -360,30 +360,20 @@ const WORDISH = /[\p{L}\p{N}]/u;
 // The first occurrence of `needle` that is not part of a longer word or number: "$50" does not match
 // inside "$500", nor "12 March 2027" inside "112 March 20270". Edges that are not letters or digits
 // (a currency sign, a period) are not boundary-checked.
-const DIGIT = /\p{N}/u, DIGIT_OR_DOT = /[\p{N}.]/u;
-// Dots with a digit on each side in the run of digits and dots around [at, end), looking at most 40
-// characters each way: one such dot makes a decimal ("0.5", "50.75"), two or more a dotted date or version
-// ("12.03.2027", "4.20.3"), whose parts are whole numbers.
-function innerDots(hay, at, end) {
-  let s = at, e = end, n = 0;
-  while (s > 0 && at - s < 40 && DIGIT_OR_DOT.test(hay[s - 1])) s--;
-  while (e < hay.length && e - end < 40 && DIGIT_OR_DOT.test(hay[e])) e++;
-  for (let i = s + 1; i < e - 1; i++) if (hay[i] === '.' && DIGIT.test(hay[i - 1]) && DIGIT.test(hay[i + 1])) n++;
-  return n;
-}
+const DIGIT = /\p{N}/u;
 function findBounded(hay, needle) {
   const headWord = WORDISH.test(needle[0]), tailWord = WORDISH.test(needle[needle.length - 1]);
   const headDigit = DIGIT.test(needle[0]), tailDigit = DIGIT.test(needle[needle.length - 1]);
   for (let at = hay.indexOf(needle); at >= 0; at = hay.indexOf(needle, at + 1)) {
     const end = at + needle.length, before = at > 0 ? hay[at - 1] : '', after = hay[end] || '';
-    // A number goes on through a thousands group or a decimal part, on either side: "$50" is not in "$50,000"
-    // or "$50.75", "200" is not in "1,200", and "5%" is not in "0.5%". A comma before anything but exactly three
-    // digits (a list: "10,15", "1,2,3") and the dots of a dotted date or version ("12.03.2027") do not join
-    // numbers. A number with one dot is read as a decimal, so "30" is not found in "9.30".
+    // A protected number counts only as a whole number: a dot with a digit on the other side ("50.75", "0.5%",
+    // "1.200.000", "3.2.1", "12.03.2027") or a comma before exactly three digits ("50,000", "1,200") continues it,
+    // on either side. So "$50" is not in "$50.75", "5%" is not in "0.5%", "clause 3.2" is not in "clause 3.2.1",
+    // and a part of a dotted date is reported missing (protect the whole date). A comma before anything but
+    // exactly three digits is a list ("10,15", "1,2,3") and does not join numbers.
     const rest = hay.slice(end, end + 5), lead = hay.slice(Math.max(0, at - 2), at);
-    const decimalDot = (tailDigit && /^\.\d/u.test(rest) || headDigit && /\d\.$/u.test(lead)) && innerDots(hay, at, end) === 1;
-    const numberGoesOn = decimalDot || tailDigit && /^,\d{3}(?!\d)/.test(rest)
-      || headDigit && /\d,$/.test(lead) && /^\d{3}(?!\d)/.test(hay.slice(at, at + 4));
+    const numberGoesOn = tailDigit && (/^\.\p{N}/u.test(rest) || /^,\d{3}(?!\d)/.test(rest))
+      || headDigit && (/\p{N}\.$/u.test(lead) || /\d,$/.test(lead) && /^\d{3}(?!\d)/.test(hay.slice(at, at + 4)));
     if (!numberGoesOn && (!headWord || !before || !WORDISH.test(before)) && (!tailWord || !after || !WORDISH.test(after))) return at;
   }
   return -1;
