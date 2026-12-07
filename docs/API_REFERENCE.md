@@ -190,7 +190,7 @@ Field semantics:
 | `llm_calls_made` | `0` for the canonical-deterministic path and for a cache hit, `1` for an LLM-path render. |
 | `wall_clock_ms` | Server-side wall clock for the render (excludes network latency). |
 | `quantized_sliders` | The sliders after binning (each non-density axis snaps to 5 bins). The signed receipt covers these, **not** the original request sliders. |
-| `render_id` | First 16 hex chars of SHA-256 over the Worker's cache key `render-v2:<key>:<provider>` followed by the tome (UTF-8); [RENDER_RECEIPT_FORMAT.md](RENDER_RECEIPT_FORMAT.md) section 1.1 defines `<key>`. Stable for one (sliders, triples, provider, tome). |
+| `render_id` | First 16 hex chars of SHA-256 over the Worker's cache key `render-v2:<key>:<provider>` followed by the tome (UTF-8), where `<key>` hashes the request's triples before density is applied and the quantized sliders; [RENDER_RECEIPT_FORMAT.md](RENDER_RECEIPT_FORMAT.md) section 1.1 defines it and gives the recipe of receipts signed before #500. Stable for one (sliders, triples, provider, tome). |
 | `render_receipt` | **Optional.** Present when the operator has configured `RENDER_RECEIPT_SIGNING_JWK` + `RENDER_RECEIPT_SIGNING_KID` and signing succeeds. Absent for self-hosted deployments without signing keys. If signing fails, the render is returned without this field and is not cached. |
 
 ### 3.3 The render receipt
@@ -263,7 +263,7 @@ A working browser implementation is in [`single_file_demo/receipt_verifier.js`](
 | 408 | Body not fully received within 10 seconds | `{ "error": "JSON body read timed out" }` |
 | 413 | Body over 192 KiB (196,608 bytes), or triple text over 40,000 characters in all | `{ "error": "JSON body exceeds 196608 bytes" }` or `{ "error": "triple text exceeds 40000 characters" }` |
 | 429 | Canonical path: the per-IP limit of 100 an hour; LLM path: generation admission refused (§2.7) | `{ "error": "rate limit exceeded", ... }`, `{ "error": "shared operator daily budget exhausted", ... }` or `{ "error": "generation capacity busy; retry shortly" }` |
-| 502 | LLM provider failure | `{ "error": "render failed: <reason>", "cache_key": "<key>" }`, where the reason is, for example, `provider returned HTTP 529` |
+| 502 | LLM provider failure | `{ "error": "render failed: <reason>", "cache_key": "render-v2:<key>:<provider>" }`, where the reason is, for example, `provider returned HTTP 529` |
 | 503 | LLM path with no provider key configured, or with a named `provider` whose key is missing, or generation admission unavailable | `{ "error": "render requires at least one LLM provider configured (ANTHROPIC_API_KEY or OPENAI_API_KEY)" }`, `{ "error": "no credential configured for <provider>" }` or `{ "error": "generation admission unavailable; retry later or use canonical rendering" }` |
 
 A 502 leaves the cache untouched — the next request with the same `(triples, sliders)` will retry.

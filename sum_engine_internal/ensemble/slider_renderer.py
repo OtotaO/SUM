@@ -139,7 +139,11 @@ class RenderResult:
                           drift measurement.
     `quantized_sliders` — what the cache key actually used (post-snap).
     `render_id`         — content-addressed identifier of this render
-                          (sha256 of triples_used + quantized_sliders + tome).
+                          (the first 16 hex chars of sha256 over cache_key,
+                          which hashes the input triples and the
+                          quantized_sliders, followed by the tome). It is not
+                          the render_id the Worker signs since #500, which
+                          hashes a `render-v2:` key with a provider.
     """
 
     tome: str
@@ -222,9 +226,9 @@ def cache_key(triples: Sequence[Triple], quantized: TomeSliders) -> str:
 
     The sort is critical for cache-key stability: callers may pass
     the same triple set in any order; we want them to hit the same
-    cache cell. The post-density triples are what gets keyed (so a
-    slider position with density=0.3 caches a different cell than
-    density=1.0 even with identical input).
+    cache cell. render() keys the input triples, before density is
+    applied; density is one of the sliders, so density=0.3 and
+    density=1.0 still key different cells for the same input.
     """
     sorted_triples = sorted(tuple(t) for t in triples)
     payload = {

@@ -98,7 +98,7 @@ async function main() {
         choices.push({ depth_index: depth, passage: p.index, start: p.start, end: p.end, choice });
       }
     }
-    // In depth then passage order, as the page writes them, so one reading exports to the same bytes from either.
+    // In depth then passage order, as the page writes them.
     choices.sort((a, b) => a.depth_index - b.depth_index || a.passage - b.passage);
     const packet = makeReadingPacket({ source, record, depthIndex: depth, choices, ...(opts.createdAt ? { createdAt: opts.createdAt } : {}) });
     const body = JSON.stringify(packet, null, 2) + '\n';
