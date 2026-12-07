@@ -131,7 +131,10 @@ function tinySet() {
 }
 const sha = f => 'sha256-' + createHash('sha256').update(readFileSync(f)).digest('hex');
 // The agent fails at task t1, stage 1, as ACTION says (exit 75, exit 76 or SIGKILL), on its first ONCE such calls.
-const failingAgent = `node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const fs=require('fs');const r=JSON.parse(s);if(r.task==='t1'&&r.stage_index===1){const f=process.env.CNT;let n=0;try{n=+fs.readFileSync(f,'utf8')}catch{}fs.writeFileSync(f,String(n+1));if(n<+process.env.ONCE){if(process.env.ACTION==='kill')process.kill(process.pid,'SIGKILL');else process.exit(+process.env.ACTION)}}process.stdout.write(JSON.stringify({memory:null,answer:'42',usage:{input_tokens:1,output_tokens:1}}))})"`;
+// `exec` makes the shell replace itself with the agent, as /bin/sh on the Mac that ran the pilot does with a single
+// command. A shell that forks the agent reports a signal as exit status 128 + n, which the harness counts as an agent
+// error (fixtures/memory_tasks/v2/run/AFTER_THE_RUN.md).
+const failingAgent = `exec node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const fs=require('fs');const r=JSON.parse(s);if(r.task==='t1'&&r.stage_index===1){const f=process.env.CNT;let n=0;try{n=+fs.readFileSync(f,'utf8')}catch{}fs.writeFileSync(f,String(n+1));if(n<+process.env.ONCE){if(process.env.ACTION==='kill')process.kill(process.pid,'SIGKILL');else process.exit(+process.env.ACTION)}}process.stdout.write(JSON.stringify({memory:null,answer:'42',usage:{input_tokens:1,output_tokens:1}}))})"`;
 function runTiny(action, once, extra = []) {
   const dir = tinySet(), out = path.join(dir, 'run.json');
   const r = spawnSync(process.execPath, [harness, 'run', '--agent', failingAgent, '--condition', 'full-context', '--tasks', dir, '--out', out, ...extra.map(x => x.replace('DIR', dir))],

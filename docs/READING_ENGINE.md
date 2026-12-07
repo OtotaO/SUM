@@ -87,4 +87,6 @@ Depths are a word-coverage heuristic: they do not measure importance or meaning,
 matter more than a kept one (on the lease example the summary keeps the superseded 5 March deadline and leaves
 out the correction; `left-out` and pins are the remedy, not a fix). Sentinel's checks are lexical; on the
 registered challenge cases they flag nearly every faithful paraphrase (`fixtures/sentinel/RESULTS.md`). The
-Memory experiment has not been run (`fixtures/memory_tasks/v1/EXPERIMENT.md`). Nothing here is signed.
+Memory experiment's pilot ran once on held-out tasks and waits for a person's reading
+(`fixtures/memory_tasks/v2/PREREG.md`); with 10 episodes per condition, no claim that SUM memory helps, or does
+not, follows from it alone. Nothing here is signed.

@@ -1,6 +1,7 @@
 # Memory experiment v1: evidence contract (status: used to debug the agent; the pilot runs on v2)
 
-Recorded 2026-12-02, before any agent run.
+Recorded 2026-12-02, before any agent run. The title, the run budget and the status were revised after the
+debugging runs, in fa51f02 (2026-12-07 UTC).
 
 **Hypothesis.** A continuing agent that keeps a `sum.memory.v1` artifact (`scripts/memory/memory.mjs`: entries
 with exact source spans, explicit supersession and conflicts, evidence recovered from the source) completes these
