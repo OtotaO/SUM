@@ -787,8 +787,40 @@ def test_mint_tools_report_a_signer_refusal_as_a_schema_error(server, keypair, f
     assert "shorten the kid" in out["errors"][0]
 
 
+def test_mint_chain_reports_a_hop_number_above_2_53_as_a_schema_error(server, keypair):
+    """The chain payload copies each hop's n. A hop with n above 2^53 - 1
+    (signed here over Python's bytes, since sign_jose_envelope refuses it)
+    makes the signer refuse the chain: a schema error with the reason, as for
+    its size limits."""
+    import base64
+    import copy
+
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+    from sum_engine_internal.infrastructure.jcs import canonicalize
+
+    mint = _tool(server, "mint_meaning_receipt")
+    mint_chain = _tool(server, "mint_chain_receipt")
+    hop = asyncio.run(mint(
+        private_jwk=keypair, kid="mcp-test-key-1", corpus_id="c", transform="t",
+        loss_definition="d", losses=[0.1, 0.2, 0.15, 0.05] * 8,
+        scorer_name="s", scorer_version="1", method="hoeffding",
+    ))
+    assert "error_class" not in hop, hop
+    big = copy.deepcopy(hop["receipt"])
+    big["payload"]["n"] = 2**60
+    proto = big["jws"].split(".")[0]
+    d = keypair["d"]
+    sk = Ed25519PrivateKey.from_private_bytes(base64.urlsafe_b64decode(d + "=" * (-len(d) % 4)))
+    sig = sk.sign(proto.encode("ascii") + b"." + canonicalize(big["payload"]))
+    big["jws"] = f"{proto}..{base64.urlsafe_b64encode(sig).rstrip(b'=').decode()}"
+    out = asyncio.run(mint_chain(private_jwk=keypair, kid="mcp-test-key-1",
+                                 hop_envelopes=[hop["receipt"], big]))
+    assert out.get("error_class") == "schema", out
+    assert "the limit is 2^53 - 1" in out["errors"][0]
+
+
 def test_a_malformed_private_key_is_not_reported_as_a_signer_refusal(server, keypair):
-    """Only sign_jose_envelope's own two limits become a schema error with the
+    """Only sign_jose_envelope's own limits become a schema error with the
     reason; a private key that cannot be imported is classified as before."""
     mint = _tool(server, "mint_meaning_receipt")
     bad_key = dict(keypair, d="abc")

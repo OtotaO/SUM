@@ -233,8 +233,7 @@ def test_offgrid_delta_round_trips(keypair):
 
 def test_payload_jcs_byte_identical_across_runtimes(signed):
     """The nested-groups payload canonicalises byte-for-byte in Python and
-    Node (the float-free property the signature's cross-runtime
-    verifiability rests on)."""
+    Node."""
     import json
     import shutil
     import subprocess

@@ -321,7 +321,8 @@ def _public_jwks_of(private_jwk: dict, kid: str) -> dict:
 
 class _SignerRefused(Exception):
     """sign_jose_envelope refused the receipt (a kid that makes the protected
-    header longer than the verifiers take, or a payload over their limit).
+    header longer than the verifiers take, a payload over their size limit, or
+    a payload number above 2^53 - 1 in magnitude).
     The caller chose those values, so it is a schema error, with the reason."""
 
 
@@ -329,7 +330,7 @@ def _sign(signer: Any, payload: dict, private_jwk: dict, kid: str) -> dict:
     try:
         return signer(payload, private_jwk=private_jwk, kid=kid)
     except ValueError as exc:
-        # Only the signer's own two limits; a malformed key stays as it was.
+        # Only the signer's own limits; a malformed key stays as it was.
         if "; the limit is " not in str(exc):
             raise
         raise _SignerRefused(str(exc)) from exc
