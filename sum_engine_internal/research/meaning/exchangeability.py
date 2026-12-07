@@ -171,11 +171,10 @@ def embed_texts(texts: Sequence[str], judge: Any = None) -> Any:
 
 
 def advisory_report(advisory: ExchangeabilityAdvisory) -> dict[str, Any]:
-    """A float-free ``sum.exchangeability_advisory.v1`` report dict — the
-    rate quantities ride as integer micro-units (like the meaning receipt)
-    so the report canonicalises identically across runtimes. This is an
-    UNSIGNED measurement report (advisory, judge-pinned), deliberately not a
-    signed receipt field."""
+    """A float-free ``sum.exchangeability_advisory.v1`` report dict: the
+    rate quantities ride as integer micro-units, like the meaning receipt.
+    This is an UNSIGNED measurement report (advisory, judge-pinned),
+    deliberately not a signed receipt field."""
     return {
         "schema": "sum.exchangeability_advisory.v1",
         "calibration_corpus_id": advisory.calibration_corpus_id,

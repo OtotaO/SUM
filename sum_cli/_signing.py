@@ -1,9 +1,10 @@
-"""The signer's size refusals, for the CLI commands that sign receipts.
+"""The signer's limit refusals, for the CLI commands that sign receipts.
 
 sign_jose_envelope refuses a protected header or a JCS payload over the limits
-the verifiers apply (a long kid makes the header too long) with a ValueError
-whose message holds "; the limit is ". The CLI reports that as a usage error
-(exit 2), and checks it before --gen-key writes a key.
+the verifiers apply (a long kid makes the header too long), or a payload number
+above 2^53 - 1 in magnitude, with a ValueError whose message holds
+"; the limit is ". The CLI reports that as a usage error (exit 2), and checks
+it before --gen-key writes a key.
 """
 
 from __future__ import annotations
@@ -14,14 +15,14 @@ _REFUSAL_MARK = "; the limit is "
 
 
 def size_refusal(exc: BaseException) -> str | None:
-    """The signer's size refusal message, or None for any other error."""
+    """The signer's limit refusal message, or None for any other error."""
     text = str(exc)
     return text if isinstance(exc, ValueError) and _REFUSAL_MARK in text else None
 
 
 def dry_run_refusal(sign: Callable[..., Any], payload: dict, kid: str) -> str | None:
     """Sign payload under kid with a throwaway Ed25519 key and return the
-    signer's size refusal, or None. The refusal depends on the kid and the
+    signer's limit refusal, or None. The refusal depends on the kid and the
     payload, not on the key, so a refused receipt leaves no key behind."""
     import base64
 
