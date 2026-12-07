@@ -17,7 +17,7 @@ prints file names.
 
 ## The rule
 
-Proposed on 2026-11-22; the operator accepted it unchanged on 2026-12-06. The
+Proposed on 2026-11-22; the operator accepted it unchanged on 2026-12-07 (UTC). The
 held-out run still waits for the operator's 8 marked texts.
 
 - 8 texts, split by the SHA-256 of each text file's bytes: the 4 lowest values
