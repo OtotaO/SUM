@@ -42,9 +42,11 @@ from __future__ import annotations
 
 import base64
 import json
+import math
 import re
 import time
 import warnings
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -70,6 +72,49 @@ SUPPORTED_SIGNATURE_ALGORITHMS: frozenset[str] = frozenset({"EdDSA"})
 # 128,000 bytes and 1.6.8 does not), and the JS verifiers had none.
 MAX_PROTECTED_HEADER_B64_CHARS = 512
 MAX_PAYLOAD_JCS_BYTES = 128_000
+
+# The largest magnitude a payload number may have: 2^53 - 1, JavaScript's
+# Number.MAX_SAFE_INTEGER. Above it, for example, JSON.parse reads
+# 9007199254740993 as 9007199254740992 and the JS canonicalizer writes the
+# integer 10^21 as 1e+21, while Python writes an integer's exact digits; a
+# signature over one runtime's bytes then fails in the other. Every number
+# above this bound is a whole number, and JS cannot tell 1e21 from
+# 1000000000000000000000 after parsing, so the bound applies to every number,
+# however it is written. The three JS verifiers apply it at the same step.
+MAX_PAYLOAD_NUMBER_MAGNITUDE = 2 ** 53 - 1
+
+
+def _number_beyond_magnitude(value: Any) -> int | float | None:
+    """The first finite number in ``value`` whose magnitude is above
+    MAX_PAYLOAD_NUMBER_MAGNITUDE, or None. A container reached twice (shared,
+    or a cycle in an object built in code) is walked once."""
+    stack = [value]
+    seen: set[int] = set()
+    while stack:
+        v = stack.pop()
+        if isinstance(v, bool):
+            continue
+        if isinstance(v, int):
+            if abs(v) > MAX_PAYLOAD_NUMBER_MAGNITUDE:
+                return v
+        elif isinstance(v, float):
+            # NaN and the infinities fail canonicalization, as before.
+            if math.isfinite(v) and abs(v) > MAX_PAYLOAD_NUMBER_MAGNITUDE:
+                return v
+        elif isinstance(v, (Mapping, list, tuple)):
+            if id(v) in seen:
+                continue
+            seen.add(id(v))
+            stack.extend(v.values() if isinstance(v, Mapping) else v)
+    return None
+
+
+def _number_message(v: int | float) -> str:
+    # repr of an int past 4,300 digits raises ValueError, so a long one is
+    # described by its size.
+    text = repr(v) if isinstance(v, float) or v.bit_length() <= 128 else f"an integer of {v.bit_length()} bits"
+    return (f"payload holds {text}; the limit is 2^53 - 1 in magnitude "
+            "(write a larger value as a string)")
 
 
 def _is_http_url(v: object) -> bool:
@@ -369,6 +414,10 @@ def verify_jose_envelope(
         )
 
     # ---- Step 2: JCS canonicalize ----
+    big = _number_beyond_magnitude(payload)
+    if big is not None:
+        raise JoseEnvelopeError(
+            JoseEnvelopeErrorClass.MALFORMED_RECEIPT, _number_message(big))
     try:
         canonical_bytes = canonicalize(payload)
     except (TypeError, ValueError) as e:
@@ -737,6 +786,10 @@ def sign_jose_envelope(
             f"kty={private_jwk.get('kty')} crv={private_jwk.get('crv')}"
         )
 
+    big = _number_beyond_magnitude(payload)
+    if big is not None:
+        # The verifiers refuse it, so do not sign it.
+        raise ValueError(_number_message(big))
     canonical_bytes = canonicalize(payload)
     if len(canonical_bytes) > MAX_PAYLOAD_JCS_BYTES:
         # The verifiers refuse it, so do not sign it.

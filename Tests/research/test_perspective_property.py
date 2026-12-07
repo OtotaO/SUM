@@ -5,8 +5,7 @@ for ANY corpus / cohort assignment / off-grid delta+alpha:
   1. round-trip: build → sign → verify(losses, groups) never false-rejects
      a genuine receipt (the regression for the #275-class off-grid bug,
      generalised — including the `simultaneous` Bonferroni path);
-  2. float-free: every payload value is int|str|bool|list (so Node JCS,
-     which rejects floats, can canonicalise it);
+  2. float-free: no payload value, at any depth, is a float;
   3. tamper: any supra-rounding perturbation of a committed loss breaks
      the evidence anchor and fails replay.
 
