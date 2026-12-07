@@ -14,7 +14,7 @@
 # .github/dependabot.yml. Re-resolve a tag's digest with:
 #   curl -sI -H 'Accept: application/vnd.oci.image.index.v1+json' \
 #     https://registry-1.docker.io/v2/library/<img>/manifests/<tag> | grep -i docker-content-digest
-FROM debian:bookworm-slim@sha256:734a72b3d6142a71993b4bc580ca01d8ca687f77a2c422d96a961d3376b179bc AS zig-builder
+FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e AS zig-builder
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     curl xz-utils ca-certificates && rm -rf /var/lib/apt/lists/*
@@ -30,7 +30,7 @@ COPY core-zig/ ./core-zig/
 RUN cd core-zig && zig build -Doptimize=ReleaseFast
 
 # ── Stage 2: Python Runtime ──────────────────────────────────────────
-FROM python:3.15-slim-bookworm@sha256:96599df822d0e1c6bb700014a05c7f3c8cabc6e0f7ff3c4f9f69cee033b4b5d9
+FROM python:3.15-slim-bookworm@sha256:498829c717b1e59fc42f0e7865eafe4e04ca0f70a3769d4ae70ba218df54507c
 
 WORKDIR /app
 
