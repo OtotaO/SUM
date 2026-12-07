@@ -24,9 +24,9 @@ the commands: run them from the repository root.
 On the page: open a text or file, choose a depth, keep or leave out passages, "Export this reading"; the packet
 verifier ("Received a review packet? Open it here.") checks a reading packet and opens it as stored.
 
-Tests: `cd single_file_demo && npm ci && npm test` (page and engine; `npm ci` installs jsdom for the page tests), `python -m pytest Tests/test_reading_packet_check.py`
-(Node and Python agree on spans, and on refusal codes for every tested case), `node --test scripts/memory/test_memory.mjs
-scripts/memory/test_harness.mjs`, and `node scripts/sentinel_eval.mjs --check` (Sentinel regression).
+Tests: `cd single_file_demo && npm ci && npm test` (page, engine and the memory tests; `npm ci` installs jsdom for the page tests), `python -m pytest Tests/test_reading_packet_check.py`
+(Node and Python agree on spans, and on refusal codes for every tested case), and `node scripts/sentinel_eval.mjs --check`
+(Sentinel regression).
 
 ## Contracts
 
