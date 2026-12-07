@@ -284,10 +284,8 @@ def test_clopper_pearson_tighter_than_hoeffding_on_binary():
 
 
 def test_payload_is_float_free():
-    """Every built-payload value is int | str | bool | list[str] — zero
-    floats — so SUM's Node JCS (which rejects floats) can canonicalise it
-    and the signature is verifiable cross-runtime. Rate/probability
-    quantities ride as integer micro-units."""
+    """The built payload holds no float: rate/probability quantities ride
+    as integer micro-units."""
     losses = [0.1, 0.2, 0.3, 0.4]
     g = certify_meaning_risk(losses, **_SCORER)
     pl = build_payload(

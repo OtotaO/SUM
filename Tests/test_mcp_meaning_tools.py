@@ -791,7 +791,7 @@ def test_mint_chain_reports_a_hop_number_above_2_53_as_a_schema_error(server, ke
     """The chain payload copies each hop's n. A hop with n above 2^53 - 1
     (signed here over Python's bytes, since sign_jose_envelope refuses it)
     makes the signer refuse the chain: a schema error with the reason, as for
-    its size limits. Before, it was an internal error."""
+    its size limits."""
     import base64
     import copy
 

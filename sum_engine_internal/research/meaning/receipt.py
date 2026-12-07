@@ -248,11 +248,8 @@ def build_payload(
         method=guarantee.method,
     )
 
-    # Every value is int | str | bool | list[str], float-free; the signer
-    # refuses an integer above 2^53 - 1 in magnitude, so the payload
-    # canonicalises byte-identically in Python and Node. The four
-    # rate/probability quantities ride as integer micro-units (see
-    # _to_micro); n is a count, controlled a bool, the rest strings.
+    # The four rate/probability quantities ride as integer micro-units (see
+    # _to_micro).
     payload: dict[str, Any] = {
         "scorer": guarantee.scorer_name,
         "scorer_version": guarantee.scorer_version,

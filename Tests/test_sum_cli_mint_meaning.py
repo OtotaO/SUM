@@ -625,8 +625,7 @@ class TestSignerSizeRefusal:
         """The chain payload copies each hop's n. A hop from another issuer
         with n above 2^53 - 1 (signed here over Python's bytes, since
         sign_jose_envelope refuses it) makes the signer refuse the chain like
-        its size limits: exit 2, and --gen-key writes no key. Before, that
-        refusal escaped as an unclassed error (exit 1)."""
+        its size limits: exit 2, and --gen-key writes no key."""
         import base64
 
         from cryptography.hazmat.primitives import serialization

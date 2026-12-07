@@ -81,8 +81,7 @@ floats:
   float-free** — every numeric quantity is an **integer micro-unit**
   (resolution 1e-6: `delta_micro`, `risk_upper_bound_micro`, …). This is
   required because their replay (§5) demands **exact integer equality** of
-  a re-certified bound, and because their integers, all within 2^53 − 1 in
-  magnitude, canonicalise byte-identically across Python and Node.
+  a re-certified bound.
   - **Rounding convention (`*_micro` bound fields).** The micro-unit wire
     value is the true (real-valued) bound **rounded to nearest**, not
     ceiling — so a signed `risk_upper_bound_micro` may sit up to 0.5e-6
