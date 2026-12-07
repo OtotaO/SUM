@@ -24,9 +24,9 @@ the commands: run them from the repository root.
 On the page: open a text or file, choose a depth, keep or leave out passages, "Export this reading"; the packet
 verifier ("Received a review packet? Open it here.") checks a reading packet and opens it as stored.
 
-Tests: `cd single_file_demo && npm ci && npm test` (page and engine; `npm ci` installs jsdom for the page tests), `python -m pytest Tests/test_reading_packet_check.py`
-(Node and Python agree on spans, and on refusal codes for every tested case), `node --test scripts/memory/test_memory.mjs
-scripts/memory/test_harness.mjs`, and `node scripts/sentinel_eval.mjs --check` (Sentinel regression).
+Tests: `cd single_file_demo && npm ci && npm test` (page, engine and the memory tests; `npm ci` installs jsdom for the page tests), `python -m pytest Tests/test_reading_packet_check.py`
+(Node and Python agree on spans, and on refusal codes for every tested case), and `node scripts/sentinel_eval.mjs --check`
+(Sentinel regression).
 
 ## Contracts
 
@@ -87,4 +87,6 @@ Depths are a word-coverage heuristic: they do not measure importance or meaning,
 matter more than a kept one (on the lease example the summary keeps the superseded 5 March deadline and leaves
 out the correction; `left-out` and pins are the remedy, not a fix). Sentinel's checks are lexical; on the
 registered challenge cases they flag nearly every faithful paraphrase (`fixtures/sentinel/RESULTS.md`). The
-Memory experiment has not been run (`fixtures/memory_tasks/v1/EXPERIMENT.md`). Nothing here is signed.
+Memory experiment's pilot ran once on held-out tasks and waits for a person's reading
+(`fixtures/memory_tasks/v2/PREREG.md`); with 10 episodes per condition, no claim that SUM memory helps, or does
+not, follows from it alone. Nothing here is signed.
