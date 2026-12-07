@@ -124,8 +124,9 @@ The verifier needs three inputs:
 
 2. Take receipt.payload (the object, not the string). JCS-canonicalise
    it (RFC 8785). Encode to UTF-8 bytes. This is the detached payload.
-   The bytes MUST number at most 128,000; otherwise → REJECT (malformed
-   receipt). SUM's Python signer, `sign_jose_envelope`, refuses a larger payload.
+   If a number in the payload is above 2^53 − 1 in magnitude (Python and
+   JavaScript canonicalise it differently) or the bytes number over 128,000
+   → REJECT (malformed receipt). SUM's Python signer, `sign_jose_envelope`, refuses both.
 
 3. Split receipt.jws on "." → [protected_b64, middle, signature_b64].
    The middle segment MUST be empty (detached payload encoding).

@@ -705,6 +705,79 @@ def test_the_signer_refuses_a_header_the_verifiers_refuse():
     assert any(v is None for v in lengths.values()) and any(v for v in lengths.values())
 
 
+# Numbers above 2^53 - 1 (Number.MAX_SAFE_INTEGER). Python canonicalized the
+# digits it read and JS the number JSON.parse made of them (2^53 + 1 becomes
+# 2^53; 10^21 is written 1e+21), so a receipt signed over one runtime's bytes
+# verified there and failed its signature in the other, in both directions.
+# Both now refuse any payload number above the bound at step 2, as
+# malformed_receipt. After parsing, JS cannot tell 1e21 from
+# 1000000000000000000000, so the bound holds however the number is written.
+_NUMBER_TEXTS = {
+    "max-safe": ("9007199254740991", True),
+    "minus-max-safe": ("-9007199254740991", True),
+    "2^53": ("9007199254740992", False),
+    "2^53+1": ("9007199254740993", False),
+    "minus-2^53+1": ("-9007199254740993", False),
+    "10^21": ("1000000000000000000000", False),
+    "2^60": ("1152921504606846976", False),
+    "2^60-as-js-writes-it": ("1152921504606847000", False),
+    "1e21": ("1e21", False),
+    "1e300": ("1e300", False),
+    "nested": ('[1,{"deep":[9007199254740993]}]', False),
+}
+
+
+def _js_canonical_bytes(texts):
+    """The bytes the JS verifiers canonicalize: the vendored canonicalize over
+    JSON.parse of each text."""
+    deps = (REPO / "single_file_demo" / "vendor" / "sum-verify-deps.js").as_uri()
+    script = (f"import {{ canonicalize }} from {json.dumps(deps)};"
+              "import { createInterface } from 'node:readline';"
+              "for await (const l of createInterface({ input: process.stdin }))"
+              " if (l) console.log(JSON.stringify(canonicalize(JSON.parse(l))));")
+    res = subprocess.run([NODE, "--input-type=module", "-e", script], input="\n".join(texts) + "\n",
+                         capture_output=True, text=True, timeout=60)
+    assert res.returncode == 0, res.stderr[:300]
+    return [json.loads(ln).encode("utf-8") for ln in res.stdout.splitlines()]
+
+
+@pytest.mark.parametrize("family", ["render", "transform", "meaning"])
+def test_numbers_above_2_53_are_refused_by_both(family):
+    """Each number is signed twice, over Python's canonical bytes and over
+    JS's. Before the bound, one of the two verified in one runtime only."""
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+    from sum_engine_internal.infrastructure.jcs import canonicalize
+
+    env, jwks, schema, pyverify = _setup(family)
+    d = _SIGNING_KEYS[family]["d"]
+    sk = Ed25519PrivateKey.from_private_bytes(base64.urlsafe_b64decode(d + "=" * (-len(d) % 4)))
+    proto = env["jws"].split(".")[0]
+    base = json.dumps(env["payload"], separators=(",", ":"))
+    texts = [base[:-1] + ',"extra":' + num + "}" for num, _ in _NUMBER_TEXTS.values()]
+    rows, want = [], []
+    for (tag, (_, ok)), text, js_bytes in zip(_NUMBER_TEXTS.items(), texts, _js_canonical_bytes(texts)):
+        for signer, signed in (("python-bytes", canonicalize(json.loads(text))), ("js-bytes", js_bytes)):
+            sig = base64.urlsafe_b64encode(sk.sign(proto.encode("ascii") + b"." + signed)).decode().rstrip("=")
+            receipt = {"schema": schema, "kid": env["kid"], "payload": json.loads(text), "jws": f"{proto}..{sig}"}
+            rows.append((f"{tag}/{signer}", receipt, jwks))
+            want.append(("ACCEPT", None) if ok else ("REJECT", "malformed_receipt"))
+    py = [_py_verdict(pyverify, r, j) for _, r, j in rows]
+    node = _node_verdicts(family, rows, schema)
+    wrong = [(tag, pv, nv, w) for (tag, _, _), pv, nv, w in zip(rows, py, node, want) if not pv == nv == w]
+    assert not wrong, (family, wrong)
+
+
+def test_the_signer_refuses_a_number_the_verifiers_refuse():
+    from sum_engine_internal.infrastructure.jose_envelope import sign_jose_envelope
+
+    pr, _, kid = _keypair()
+    sign_jose_envelope({"n": 2**53 - 1, "m": -(2**53 - 1), "f": 0.5}, private_jwk=pr, kid=kid)
+    # 10**5000 is too long for repr; the message names its size instead.
+    for v in (2**53, -(2**53 + 1), 10**21, 1e21, [0, {"x": 2**60}], 10**5000):
+        with pytest.raises(ValueError, match=r"above 2\^53 - 1"):
+            sign_jose_envelope({"n": v}, private_jwk=pr, kid=kid)
+
+
 # Broad garbage battery for JS-side totality: every Node verifier must throw a
 # structured VerifyError (-> {"v":false,"c":...}) or verify, NEVER an undeclared
 # exception (-> {"crash":...}). Complements the Python totality properties.

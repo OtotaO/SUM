@@ -103,7 +103,8 @@ JS canonicaliser **rejects floats outright**. The family therefore splits:
 
 **Rule for any future numeric field in a signed payload:** encode it
 float-free (integer micro-units or a hash), or a Node verifier cannot
-canonicalise it. (Exact canonicalisation rules: `CANONICAL_ABI_SPEC.md`,
+canonicalise it, and keep it within 2^53 − 1 in magnitude: the verifiers of
+both runtimes refuse a payload holding a larger number (`malformed_receipt`). (Exact canonicalisation rules: `CANONICAL_ABI_SPEC.md`,
 `RENDER_RECEIPT_FORMAT.md` §4.)
 
 ## 3. The five payloads (overview — format docs are authoritative)

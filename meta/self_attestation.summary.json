@@ -1,6 +1,6 @@
 {
   "schema": "sum.self_attestation.v1",
-  "issued_at": "2026-12-03T06:02:41Z",
+  "issued_at": "2026-12-07T01:40:52Z",
   "doc_count": 6,
   "docs": [
     {
@@ -14,12 +14,12 @@
     },
     {
       "path": "CHANGELOG.md",
-      "source_uri": "sha256:735950ff8efe259637f14cc3d5b1bd07e0e32faea1f62c2288abcc976bc606b0",
+      "source_uri": "sha256:574aa8333caa5a640d688271bd42f8026bd903ea80d5b3345dc69448fde8d56b",
       "input_format": "markdown",
       "converter": "passthrough",
-      "markdown_sha256": "735950ff8efe259637f14cc3d5b1bd07e0e32faea1f62c2288abcc976bc606b0",
-      "axiom_count": 699,
-      "state_integer_digits": 13169
+      "markdown_sha256": "574aa8333caa5a640d688271bd42f8026bd903ea80d5b3345dc69448fde8d56b",
+      "axiom_count": 705,
+      "state_integer_digits": 13281
     },
     {
       "path": "docs/PROOF_BOUNDARY.md",
@@ -41,19 +41,19 @@
     },
     {
       "path": "docs/RENDER_RECEIPT_FORMAT.md",
-      "source_uri": "sha256:ecfd3e6c0b90a6d0fdc8d25e74201b767a6d108ae4dbff9813eea6460d513f39",
+      "source_uri": "sha256:d5adcef60dc48a07d08f384fd1ee85836594607063fc72e9a4427ac54f5bf4c5",
       "input_format": "markdown",
       "converter": "passthrough",
-      "markdown_sha256": "ecfd3e6c0b90a6d0fdc8d25e74201b767a6d108ae4dbff9813eea6460d513f39",
+      "markdown_sha256": "d5adcef60dc48a07d08f384fd1ee85836594607063fc72e9a4427ac54f5bf4c5",
       "axiom_count": 70,
-      "state_integer_digits": 1318
+      "state_integer_digits": 1317
     },
     {
       "path": "docs/TRANSFORM_RECEIPT_FORMAT.md",
-      "source_uri": "sha256:d558ab6050fdf3ec33622bcd605b6b131cbcf9e0ea434d8870807fa92226d6aa",
+      "source_uri": "sha256:d33baadce0c759a263036d713ca3265af502d41a19437b88aa9e7e53242826be",
       "input_format": "markdown",
       "converter": "passthrough",
-      "markdown_sha256": "d558ab6050fdf3ec33622bcd605b6b131cbcf9e0ea434d8870807fa92226d6aa",
+      "markdown_sha256": "d33baadce0c759a263036d713ca3265af502d41a19437b88aa9e7e53242826be",
       "axiom_count": 43,
       "state_integer_digits": 810
     }

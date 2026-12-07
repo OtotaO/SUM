@@ -137,9 +137,9 @@ The verifier algorithm is identical to the render-receipt verifier from [`docs/R
    key (kty "OKP", crv "Ed25519"); otherwise → REJECT (malformed_jwks).
 
 2. Take manifest.payload (the object, not the string). JCS-canonicalise it
-   (RFC 8785). Encode to UTF-8 bytes. This is the detached payload. The
-   bytes MUST number at most 128,000; otherwise → REJECT (malformed_receipt,
-   the class the trust-root verifier names MALFORMED_MANIFEST).
+   (RFC 8785). Encode to UTF-8 bytes. This is the detached payload. A number
+   in the payload above 2^53 − 1 in magnitude, or bytes over 128,000 → REJECT
+   (malformed_receipt, the class the trust-root verifier names MALFORMED_MANIFEST).
 
 3. Split manifest.jws on "." → [protected_b64, middle, signature_b64].
    The middle segment MUST be empty (detached payload encoding).
