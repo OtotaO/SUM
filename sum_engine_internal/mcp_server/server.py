@@ -922,7 +922,8 @@ def _build_schema_catalogue() -> dict:
                 "jws": "Detached JWS '<protected>..<signature>'; header alg EdDSA, b64 false",
             },
             "fields": {
-                "render_id": "First 16 hex chars of sha256(cache_key || tome)",
+                "render_id": "First 16 hex chars of sha256 over the Worker cache key "
+                             "'render-v2:<key>:<provider>' followed by the tome",
                 "sliders_quantized": "Post-quantize 5-axis slider values",
                 "triples_hash": "'sha256-<hex>' of JCS-canonical post-density triples, "
                                 "componentwise sorted",

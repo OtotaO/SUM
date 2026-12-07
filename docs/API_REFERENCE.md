@@ -190,7 +190,7 @@ Field semantics:
 | `llm_calls_made` | `0` for the canonical-deterministic path and for a cache hit, `1` for an LLM-path render. |
 | `wall_clock_ms` | Server-side wall clock for the render (excludes network latency). |
 | `quantized_sliders` | The sliders after binning (each non-density axis snaps to 5 bins). The signed receipt covers these, **not** the original request sliders. |
-| `render_id` | `sha256(cache_key + tome)[:16]`. Stable identifier for this exact (sliders, triples, tome) tuple. |
+| `render_id` | First 16 hex chars of SHA-256 over the Worker's cache key `render-v2:<key>:<provider>` followed by the tome (UTF-8); [RENDER_RECEIPT_FORMAT.md](RENDER_RECEIPT_FORMAT.md) section 1.1 defines `<key>`. Stable for one (sliders, triples, provider, tome). |
 | `render_receipt` | **Optional.** Present when the operator has configured `RENDER_RECEIPT_SIGNING_JWK` + `RENDER_RECEIPT_SIGNING_KID` and signing succeeds. Absent for self-hosted deployments without signing keys. If signing fails, the render is returned without this field and is not cached. |
 
 ### 3.3 The render receipt

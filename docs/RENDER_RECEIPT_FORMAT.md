@@ -53,7 +53,7 @@ The four top-level keys are siblings, not nested:
 
 | Field | Type | Source of truth |
 |---|---|---|
-| `render_id` | string | First 16 hex chars of `sha256(cache_key ‖ tome_bytes)`. Stable per (triples, sliders, tome) tuple; not a freshness token. |
+| `render_id` | string | First 16 hex chars of SHA-256 over the UTF-8 bytes of the Worker's cache key followed by the tome. The cache key is `render-v2:<key>:<provider>`: `<key>` is the first 32 hex chars of SHA-256 over `JSON.stringify({sliders, triples})`, with the quantized sliders' keys in alphabetical order and the triples sorted componentwise by code point (not Python's `cache_key`, whose JSON writes some numbers and non-ASCII text differently), and `<provider>` is `anthropic`, `openai` or `canonical`. Stable per (triples, sliders, provider, tome); not a freshness token. |
 | `sliders_quantized` | object | The post-quantize slider values. Density passes through unchanged; LLM axes are snapped to bin centres `{0.1, 0.3, 0.5, 0.7, 0.9}`. See [`SLIDER_CONTRACT.md`](SLIDER_CONTRACT.md). |
 | `triples_hash` | string | `sha256-<hex>` of JCS-canonicalised triples. Sort order: **componentwise tuple-lex** (matches Python's default `sorted()` on tuples) — NOT a string-join-sort. The componentwise rule keeps separator characters from leaking into the comparison space when triple components contain `|`. Cross-runtime byte-stable: Python `jcs` on `sorted(tuple(t) for t in triples)` and TypeScript `canonicalize` on the componentwise-sorted array produce the same bytes. |
 | `tome_hash` | string | `sha256-<hex>` of the tome's UTF-8 bytes. Verifier rehashes the response's `tome` field and compares. |
