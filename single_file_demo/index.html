@@ -2082,13 +2082,22 @@ $('verify').addEventListener('click', async () => {
       const res = await verifier(receipt, jwks);
       if (version !== revision) return;
       const p = res.payload || {};
-      // A meaning receipt's upper bound is shown rounded up from its signed
-      // micro-units, never down, so 645438 shows as 0.6455 (as sum_tui shows
-      // it). Which bound a perspective receipt should show is a separate open
-      // question, so that line is unchanged.
-      const bound = typeof p.risk_upper_bound_micro !== "number" ? "n/a"
-        : schema === MEANING_RISK_SCHEMA ? (Math.ceil(p.risk_upper_bound_micro / 100) / 1e4).toFixed(4)
-        : (p.risk_upper_bound_micro / 1e6).toFixed(4);
+      // An upper bound is shown rounded up from its signed micro-units, never
+      // down, so 645438 shows as 0.6455 (as sum_tui shows it). A perspective
+      // receipt states one bound for the whole set and one for each cohort.
+      const up = micro => typeof micro === "number" && Number.isFinite(micro) ? (Math.ceil(micro / 100) / 1e4).toFixed(4) : "n/a";
+      const count = n => Number.isSafeInteger(n) ? n : "?";
+      let boundLine;
+      if (schema === MEANING_RISK_SCHEMA) {
+        boundLine = `stated bound (NOT replayed here): <code>≤ ${up(p.risk_upper_bound_micro)}</code>`;
+      } else {
+        const groups = Array.isArray(p.groups) ? p.groups.filter(g => g && typeof g === "object") : [];
+        boundLine = `stated bound (NOT replayed here): <code>≤ ${up(p.marginal_risk_upper_bound_micro)}</code> ` +
+          `for the whole set (n = ${count(p.n)})</div>` +
+          `<div style="margin-top:6px;">per cohort: ` +
+          groups.map(g => `${esc(g.group_id)} <code>≤ ${up(g.risk_upper_bound_micro)}</code> (n = ${count(g.n)})`).join(" · ") +
+          (p.simultaneous === true ? "; the cohort bounds hold jointly" : "; each cohort's bound holds on its own, not jointly");
+      }
       const nc = Array.isArray(p.not_covered) ? p.not_covered.join(", ") : "—";
       const testKey = keyWarning(jwks, res.kid).key_warning
         ? `<div style="margin-top:6px;"><strong>⚠ Published test key.</strong> Its private key is public, ` +
@@ -2098,7 +2107,7 @@ $('verify').addEventListener('click', async () => {
           `(kid=<code>${esc(res.kid)}</code>); a key you supply does not identify the issuer. ` +
           `Schema <code>${esc(schema)}</code>, disclosure present.</div>` + testKey +
         `<div style="margin-top:6px;">scorer: <code>${esc(p.scorer ?? "?")}</code> · ` +
-          `stated bound (NOT replayed here): <code>≤ ${bound}</code></div>` +
+          `${boundLine}</div>` +
         `<div style="margin-top:6px;opacity:0.8;">not&nbsp;covered: ${esc(nc)}</div>` +
         `<div style="margin-top:6px;opacity:0.75;">${PROXY_CAVEAT}</div>` +
         `<div style="margin-top:6px;opacity:0.75;">Stage A = signature + schema + disclosure. ` +

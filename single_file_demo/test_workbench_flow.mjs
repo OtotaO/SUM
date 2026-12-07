@@ -831,10 +831,15 @@ test('the meaning box shows a meaning receipt\'s signed upper bound rounded up, 
     assert.match(shown, /stated bound \(NOT replayed here\): ≤ 0\.6455(?!\d)/, 'the signed 0.645438, rounded up');
     const exact = await signedMeaningReceipt(sample.schema, { ...sample.payload, risk_upper_bound_micro: 645400 });
     assert.match(await meaningVerify(p, exact.receipt, exact.jwks), /^✓ Stage A verified\.[^]*stated bound \(NOT replayed here\): ≤ 0\.6454(?!\d)/, 'a bound with nothing past the 4th decimal is shown as signed');
-    // A perspective receipt's line is left as it was (it shows n/a); what it should show is a separate,
-    // open question.
+    // A perspective receipt: the bound for the whole set and each cohort's, rounded up the same way, and
+    // whether the cohort bounds hold jointly.
     const perspective = JSON.parse(await demoFile('../fixtures/perspective_receipts/perspective_risk_receipt.golden.json'));
-    assert.match(await meaningVerify(p, perspective, await demoFile('../fixtures/perspective_receipts/jwks.json')), /^✓ Stage A verified\.[^]*stated bound \(NOT replayed here\): ≤ n\/a/);
+    assert.equal(perspective.payload.marginal_risk_upper_bound_micro, 732202);
+    const shownPerspective = await meaningVerify(p, perspective, await demoFile('../fixtures/perspective_receipts/jwks.json'));
+    assert.match(shownPerspective, /^✓ Stage A verified\.[^]*stated bound \(NOT replayed here\): ≤ 0\.7323 for the whole set \(n = 12\)/, 'the signed 0.732202, rounded up');
+    assert.match(shownPerspective, /per cohort: plain ≤ 0\.7931 \(n = 8\) · technical ≤ 1\.0000 \(n = 4\); each cohort's bound holds on its own, not jointly/);
+    const joint = await signedMeaningReceipt(perspective.schema, { ...perspective.payload, simultaneous: true });
+    assert.match(await meaningVerify(p, joint.receipt, joint.jwks), /^✓ Stage A verified\.[^]*per cohort: [^]*; the cohort bounds hold jointly/);
     assert.deepEqual(p.errors, []);
   } finally { p.close(); }
 });
