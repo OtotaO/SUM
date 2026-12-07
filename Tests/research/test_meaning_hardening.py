@@ -280,7 +280,7 @@ def test_clopper_pearson_tighter_than_hoeffding_on_binary():
     assert cp.risk_upper_bound < h.risk_upper_bound
 
 
-# ── Cross-runtime safety: the payload must be float-free ──────────────
+# ── The payload is float-free ─────────────────────────────────────────
 
 
 def test_payload_is_float_free():

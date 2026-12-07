@@ -53,13 +53,11 @@ the render-receipt and trust-root verifiers use).
 | `controlled` | bool | *(present iff `alpha_target_micro` is)* whether `risk_upper_bound_micro ≤ alpha_target_micro`. |
 
 **Why integer micro-units (not floats).** The payload is deliberately
-**float-free** — every value is `int | string | bool | string[]`. The
-four rate/probability quantities cross the wire as integers scaled by
-1e6 (resolution 1e-6, matching the producer's 6-dp rounding). Integers
-of magnitude at most 2^53 − 1 canonicalise byte-identically in Python and
-JavaScript, and the verifiers of both refuse a payload holding a larger
-number. Replay comparisons are exact integer equality: no epsilon, no
-rounding-mode ambiguity.
+**float-free**. The four rate/probability quantities cross the wire as
+integers scaled by 1e6 (resolution 1e-6, matching the producer's 6-dp
+rounding), so replay comparisons are exact integer equality: no epsilon,
+no rounding-mode ambiguity. The Python and JavaScript verifiers refuse a
+payload holding a number above 2^53 − 1 in magnitude.
 
 ## 3. Verification — two stages
 

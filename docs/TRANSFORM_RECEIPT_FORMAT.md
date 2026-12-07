@@ -194,7 +194,7 @@ The verifier algorithm in §2.1 does NOT do these comparisons automatically — 
 
 The transform-receipt format verifies identically in the Python and JS verifiers, the same way `sum.render_receipt.v1` does. CI exercises Python and the JS verifier under Node; the browser loads the same JS verifier, but no browser engine runs in CI. Specifically:
 
-- JCS canonicalisation of `payload` produces identical bytes in `sum_engine_internal/infrastructure/jcs.py` (Python), `scripts/vendor/canonicalize` (Node, bundled into `worker/`), and `single_file_demo/vendor/sum-verify-deps.js` (browser), except that for a number above 2^53 − 1 in magnitude Python and JavaScript can give different bytes; the verifiers refuse a payload holding one (step 2).
+- JCS canonicalisation of `payload` produces identical bytes in `sum_engine_internal/infrastructure/jcs.py` (Python), the `canonicalize` package the Worker bundles (`worker/package.json`), and `single_file_demo/vendor/sum-verify-deps.js` (browser), except that for a number above 2^53 − 1 in magnitude Python and JavaScript can give different bytes; the verifiers refuse a payload holding one (step 2).
 - Ed25519 verification produces identical accept/reject across `cryptography` (Python), `jose` (Node), and `SubtleCrypto` (browser).
 - The 20-fixture transform-receipt matrix (`fixtures/transform_receipts/`) is consumed unchanged by the Python verifier and by the JS verifier under Node (`single_file_demo/test_transform_receipt_fixtures.js`) in CI: same fixtures, same outcomes. (The K1–K4 / A1–A8 harnesses cover CanonicalBundles, Python ↔ Node.)
 

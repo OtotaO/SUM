@@ -95,10 +95,9 @@ _DEFAULT_DISCLOSURE = (
 
 # Rate / probability quantities cross the wire as INTEGER micro-units
 # (1e-6 resolution), never as floats, so replay compares them by exact
-# integer equality. Integers within 2^53 - 1 in magnitude canonicalise
-# byte-identically in Python and Node, and the verifiers of both refuse a
-# larger one. _MICRO_SCALE matches the old 6-decimal rounding exactly
-# (1e6 = 10 ** _LOSS_DECIMALS).
+# integer equality. The Python and JavaScript verifiers refuse a payload
+# number above 2^53 - 1 in magnitude. _MICRO_SCALE matches the old
+# 6-decimal rounding exactly (1e6 = 10 ** _LOSS_DECIMALS).
 _MICRO_SCALE = 10 ** _LOSS_DECIMALS
 
 
