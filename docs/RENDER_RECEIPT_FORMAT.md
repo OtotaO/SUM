@@ -53,7 +53,7 @@ The four top-level keys are siblings, not nested:
 
 | Field | Type | Source of truth |
 |---|---|---|
-| `render_id` | string | First 16 hex chars of SHA-256 over the UTF-8 bytes of the Worker's cache key followed by the tome. Since #500 (merged 2026-09-08), the cache key is `render-v2:<key>:<provider>`: `<key>` is the first 32 hex chars of SHA-256 over `JSON.stringify({sliders, triples})`, where `triples` are the request's triples before density is applied, sorted componentwise by code point, and `sliders` are the quantized sliders with their keys in alphabetical order; `<provider>` is `anthropic`, `openai` or `canonical`. Receipts the Worker signed before #500, such as `fixtures/render_receipts/source_render.json`, hash `<key>` alone or, from #202 (merged 2026-05-11) when the request named a provider, `<key>:<provider>`, with the triples in JavaScript's default sort order (each triple compared as its comma-joined string, by UTF-16 code unit). Python's `cache_key` has `<key>`'s shape, but Python's JSON writes some strings and numbers differently, so its bytes can differ. Verifiers require `render_id` and do not recompute it. Stable per (triples, sliders, provider, tome); not a freshness token. |
+| `render_id` | string | First 16 hex chars of SHA-256 over the UTF-8 bytes of the Worker's cache key followed by the tome. Since #500, the cache key is `render-v2:<key>:<provider>`: `<key>` is the first 32 hex chars of SHA-256 over `JSON.stringify({sliders, triples})`, where `triples` are the request's triples before density is applied, sorted componentwise by code point, and `sliders` are the quantized sliders with their keys in alphabetical order; `<provider>` is `anthropic`, `openai` or `canonical`. Receipts signed by a Worker built before #500, such as `fixtures/render_receipts/source_render.json`, hash `<key>` alone or, from #202 when the request named a provider, `<key>:<provider>`, with the triples in JavaScript's default sort order (each triple compared as its comma-joined string, by UTF-16 code unit). Python's `cache_key` has `<key>`'s shape, but Python's JSON writes some strings and numbers differently, so its bytes can differ. Verifiers require `render_id` and do not recompute it. Stable per (triples, sliders, provider, tome); not a freshness token. |
 | `sliders_quantized` | object | The post-quantize slider values. Density passes through unchanged; LLM axes are snapped to bin centres `{0.1, 0.3, 0.5, 0.7, 0.9}`. See [`SLIDER_CONTRACT.md`](SLIDER_CONTRACT.md). |
 | `triples_hash` | string | `sha256-<hex>` of JCS-canonicalised triples. Sort order: **componentwise tuple-lex** (matches Python's default `sorted()` on tuples) — NOT a string-join-sort. The componentwise rule keeps separator characters from leaking into the comparison space when triple components contain `|`. Cross-runtime byte-stable: Python `jcs` on `sorted(tuple(t) for t in triples)` and TypeScript `canonicalize` on the componentwise-sorted array produce the same bytes. |
 | `tome_hash` | string | `sha256-<hex>` of the tome's UTF-8 bytes. Verifier rehashes the response's `tome` field and compares. |
@@ -294,7 +294,7 @@ A verified receipt DOES NOT PROVE:
 - *Tome substitution.* The signed `tome_hash` lets verifiers detect any byte change to the rendered prose.
 - *Slider lying.* `sliders_quantized` is signed; consumer can reject if the slider claim doesn't match what they requested.
 - *Model claim drift.* `model` + `provider` are sourced from the served call, not configuration.
-- *Replay across renders.* `render_id` is content-addressed; replaying receipt A against tome B will fail at the rehash step.
+- *Replay across renders.* `tome_hash` is signed, so tome B does not match receipt A's `tome_hash` when the tome is rehashed (section 1.1).
 
 **Does NOT defend against:**
 - *Issuer key compromise.* If the private key leaks, an attacker can forge receipts. Mitigation: rotate (§6) and monitor for anomalous receipt issuance. Not eliminated.
@@ -612,6 +612,3 @@ If your verifier accepts a receipt with a mutated signed field, it has a defect 
 | Version | Date | Notes |
 |---|---|---|
 | v0.9.A | 2026-04-26 | Initial spec landing alongside the v0.9.A Worker implementation. |
-| #202 | 2026-05-11 | A request that names a provider adds `:<provider>` to the Worker's cache key, and with it to `render_id`. Recorded in section 1.1 by #637. |
-| #500 | 2026-09-08 | The Worker's cache key, and with it `render_id`, gained the `render-v2:` prefix and a provider token on every render, and its triples are sorted componentwise by code point. Recorded in section 1.1 by #637. |
-| #637 | 2026-12-07 | Section 1.1 gives `render_id` as the Worker computes it, before and after #500. No signed bytes change. |

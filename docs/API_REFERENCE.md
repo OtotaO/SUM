@@ -79,7 +79,7 @@ Plus an HTTP status code from the per-route documentation. There is no machine-r
 
 ### 2.6 Caching
 
-On the mutating endpoints (`/api/complete`, `/api/qid`, `/api/render`, `/api/transform`), the route handlers' own responses set `Cache-Control: no-store` so intermediaries do not cache them; the rate-limit and admission 429 and 503 responses and the Worker's catch-all 500 do not set it. The `/api/render` endpoint maintains its own KV cache keyed by `sha256(sliders + triples)`; that cache is **server-side and transparent to callers** (response is identical whether `cache_status` is `"hit"` or `"miss"`, except the latency, `cache_status`, and `llm_calls_made`, which is `0` on a hit).
+On the mutating endpoints (`/api/complete`, `/api/qid`, `/api/render`, `/api/transform`), the route handlers' own responses set `Cache-Control: no-store` so intermediaries do not cache them; the rate-limit and admission 429 and 503 responses and the Worker's catch-all 500 do not set it. The `/api/render` endpoint maintains its own KV cache, keyed by the Worker's cache key `render-v2:<key>:<provider>` ([RENDER_RECEIPT_FORMAT.md](RENDER_RECEIPT_FORMAT.md) section 1.1); that cache is **server-side and transparent to callers** (response is identical whether `cache_status` is `"hit"` or `"miss"`, except the latency, `cache_status`, and `llm_calls_made`, which is `0` on a hit).
 
 The two `/.well-known/*` endpoints are read-mostly and set `Cache-Control: public, max-age=3600` (1 hour). Verifiers should respect this and re-fetch on cache miss; do not pin a specific JWKS forever, since key rotation will silently break verification when the hosted JWK rotates out.
 
@@ -553,7 +553,7 @@ RENDER_RECEIPT_PUBLIC_JWKS = '{"keys": [...]}'
 RENDER_RECEIPT_REVOKED_KIDS = '{"schema": "sum.revoked_kids.v1", "issued_at": "...", "revoked": []}'
 
 # Optional KV bindings (referenced by name in wrangler.toml):
-# RENDER_CACHE — caches /api/render results, keyed by sha256(sliders+triples)
+# RENDER_CACHE: caches /api/render results, keyed by render-v2:<key>:<provider>
 ```
 
 | Variable | Type | Effect when absent |

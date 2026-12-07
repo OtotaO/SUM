@@ -59,7 +59,8 @@ export interface Env {
   SUM_DEFAULT_MODEL_OPENAI?: string;
 
   // KV — optional until Phase E render route goes live.
-  // Stores RenderResult JSON keyed by sha256(triples + quantized sliders).
+  // Stores RenderResult JSON under render-v2:<key>:<provider>, where <key> is
+  // cache/bin_cache.ts::deriveCacheKey (routes/render.ts).
   RENDER_CACHE?: KVNamespace;
 }
 
