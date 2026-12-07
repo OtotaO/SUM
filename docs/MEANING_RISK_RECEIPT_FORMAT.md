@@ -55,15 +55,11 @@ the render-receipt and trust-root verifiers use).
 **Why integer micro-units (not floats).** The payload is deliberately
 **float-free** — every value is `int | string | bool | string[]`. The
 four rate/probability quantities cross the wire as integers scaled by
-1e6 (resolution 1e-6, matching the producer's 6-dp rounding). This is a
-hard requirement of cross-runtime verification: SUM's Node JCS
-canonicaliser **rejects floating-point values outright** (cross-runtime
-float formatting is the integer-vs-float-zero hazard this format already
-warns about), so a float-bearing payload could not be canonicalised —
-hence signed/verified — in Node. Integers canonicalise byte-identically
-in every runtime; the render/transform receipts have always been
-float-free for the same reason. Replay comparisons are exact integer
-equality — no epsilon, no rounding-mode ambiguity.
+1e6 (resolution 1e-6, matching the producer's 6-dp rounding). Integers
+of magnitude at most 2^53 − 1 canonicalise byte-identically in Python and
+JavaScript, and the verifiers of both refuse a payload holding a larger
+number. Replay comparisons are exact integer equality: no epsilon, no
+rounding-mode ambiguity.
 
 ## 3. Verification — two stages
 
@@ -117,7 +113,8 @@ distinguishes *tampered-in-transit* from *overclaimed-at-issue*.
 **Cross-runtime scope (honest).** Stage A is cross-runtime — the signature,
 schema, header, and disclosure invariants verify in Python *and* in
 Node/browser (`single_file_demo/meaning_receipt_verifier.js`), because the
-payload is float-free and canonicalises byte-identically. **Stage B replay
+payload's integers, all within 2^53 − 1 in magnitude, canonicalise
+byte-identically. **Stage B replay
 is Python-only** (`verify_meaning_risk_receipt`): it re-runs the conformal
 certifier, which is not ported to JS, and for a **model-judge** scorer the
 recomputation is additionally machine-pinned (cross-hardware float drift in

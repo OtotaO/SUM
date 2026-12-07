@@ -74,15 +74,15 @@ The family's JS verifiers cover four of the five schemas across three files: `me
 
 ### 2.1 The float discipline (the load-bearing canonicalisation rule)
 
-JCS normalises integer-valued floats (`1.0` → `1`), and the meaning-receipt
-JS canonicaliser **rejects floats outright**. The family therefore splits:
+JCS normalises integer-valued floats (`1.0` → `1`). The family splits on
+floats:
 
 - **Conformal receipts (`meaning_risk`, `perspective`) are strictly
   float-free** — every numeric quantity is an **integer micro-unit**
   (resolution 1e-6: `delta_micro`, `risk_upper_bound_micro`, …). This is
   required because their replay (§5) demands **exact integer equality** of
-  a re-certified bound, and because the float-free wire is what
-  canonicalises byte-identically across Python and Node.
+  a re-certified bound, and because their integers, all within 2^53 − 1 in
+  magnitude, canonicalise byte-identically across Python and Node.
   - **Rounding convention (`*_micro` bound fields).** The micro-unit wire
     value is the true (real-valued) bound **rounded to nearest**, not
     ceiling — so a signed `risk_upper_bound_micro` may sit up to 0.5e-6
@@ -102,9 +102,9 @@ JS canonicaliser **rejects floats outright**. The family therefore splits:
   safe for them.
 
 **Rule for any future numeric field in a signed payload:** encode it
-float-free (integer micro-units or a hash), or a Node verifier cannot
-canonicalise it, and keep it within 2^53 − 1 in magnitude: the verifiers of
-both runtimes refuse a payload holding a larger number (`malformed_receipt`). (Exact canonicalisation rules: `CANONICAL_ABI_SPEC.md`,
+float-free (integer micro-units or a hash) and keep it within 2^53 − 1 in
+magnitude: the verifiers of both runtimes refuse a payload holding a larger
+number (`malformed_receipt`). (Exact canonicalisation rules: `CANONICAL_ABI_SPEC.md`,
 `RENDER_RECEIPT_FORMAT.md` §4.)
 
 ## 3. The five payloads (overview — format docs are authoritative)

@@ -22,6 +22,7 @@ import copy
 import json
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -705,8 +706,8 @@ def test_the_signer_refuses_a_header_the_verifiers_refuse():
     assert any(v is None for v in lengths.values()) and any(v for v in lengths.values())
 
 
-# Numbers above 2^53 - 1 (Number.MAX_SAFE_INTEGER). Python canonicalized the
-# digits it read and JS the number JSON.parse made of them (2^53 + 1 becomes
+# Numbers above 2^53 - 1 (Number.MAX_SAFE_INTEGER). Python canonicalized an
+# integer's exact digits and JS the number JSON.parse made of them (2^53 + 1 becomes
 # 2^53; 10^21 is written 1e+21), so a receipt signed over one runtime's bytes
 # verified there and failed its signature in the other, in both directions.
 # Both now refuse any payload number above the bound at step 2, as
@@ -774,8 +775,83 @@ def test_the_signer_refuses_a_number_the_verifiers_refuse():
     sign_jose_envelope({"n": 2**53 - 1, "m": -(2**53 - 1), "f": 0.5}, private_jwk=pr, kid=kid)
     # 10**5000 is too long for repr; the message names its size instead.
     for v in (2**53, -(2**53 + 1), 10**21, 1e21, [0, {"x": 2**60}], 10**5000):
-        with pytest.raises(ValueError, match=r"above 2\^53 - 1"):
+        with pytest.raises(ValueError, match=r"; the limit is 2\^53 - 1"):
             sign_jose_envelope({"n": v}, private_jwk=pr, kid=kid)
+
+
+# JSON cannot express a cycle, but code can build one and pass it in. Each check
+# runs in a subprocess with a timeout, so a walk that loops fails the test
+# instead of hanging it.
+_VERIFY_CALL = {
+    "render": ("receipt_verifier.js", "m.verifyReceipt(r, jwks, null)"),
+    "transform": ("transform_receipt_verifier.js", "m.verifyTransformReceipt(r, jwks)"),
+    "meaning": ("meaning_receipt_verifier.js", "m.verifyMeaningEnvelope(r, jwks, m.MEANING_RISK_SCHEMA)"),
+}
+
+
+@pytest.mark.parametrize("family", ["render", "transform", "meaning"])
+def test_a_js_payload_that_contains_itself_is_refused_without_looping(family):
+    """The number walk visits an object once, so each JS verifier ends as it
+    did before the walk existed: the vendored canonicalize finds the cycle and
+    the verifier refuses with malformed_receipt. Both shapes: an object whose
+    only member is itself, and one that also holds the receipt's fields."""
+    env, jwks, _, _ = _setup(family)
+    module, call = _VERIFY_CALL[family]
+    script = f"""
+const m = await import({json.dumps((REPO / "single_file_demo" / module).as_uri())});
+const env = {json.dumps(env)};
+const jwks = {json.dumps(jwks)};
+const out = [];
+for (const p of [{{}}, {{ ...env.payload }}]) {{
+  p.self = p;
+  const r = {{ ...env, payload: p }};
+  try {{ await {call}; out.push("accepted"); }}
+  catch (e) {{ out.push(e instanceof m.VerifyError ? e.errorClass : "crash " + (e && e.name)); }}
+}}
+console.log(JSON.stringify(out));
+"""
+    res = subprocess.run([NODE, "--input-type=module", "-e", script],
+                         capture_output=True, text=True, timeout=30)
+    assert res.returncode == 0, res.stderr[-300:]
+    assert json.loads(res.stdout) == ["malformed_receipt", "malformed_receipt"], (family, res.stdout)
+
+
+def test_a_python_payload_that_contains_itself_ends_without_looping():
+    """The Python walk visits a container once, so sign_jose_envelope and
+    verify_jose_envelope end as they did before the walk existed, with an
+    exception from canonicalize (how deep a payload the JCS encoder takes is a
+    separate, older limit), instead of looping. A container reached twice
+    without a cycle is still searched: a large number inside it is found."""
+    code = """
+import json
+from joserfc.jwk import OKPKey
+from sum_engine_internal.infrastructure.jose_envelope import (
+    _number_beyond_magnitude, sign_jose_envelope, verify_jose_envelope)
+shared = {"x": 2**60}
+assert _number_beyond_magnitude({"a": shared, "b": [shared, shared]}) == 2**60
+k = OKPKey.generate_key("Ed25519")
+pr, pu = k.as_dict(private=True), k.as_dict(private=False)
+pr.update(kid="c"); pu.update(kid="c")
+env = dict(sign_jose_envelope({"a": 1}, private_jwk=pr, kid="c"), schema="sum.test.v1")
+out = []
+for p in ({}, {"a": 1}):
+    p["self"] = p
+    assert _number_beyond_magnitude(p) is None
+    for call in (lambda: sign_jose_envelope(p, private_jwk=pr, kid="c"),
+                 lambda: verify_jose_envelope(dict(env, payload=p), {"keys": [pu]},
+                                              supported_schema="sum.test.v1")):
+        try:
+            call()
+            out.append("returned")
+        except Exception as e:  # noqa: BLE001
+            out.append(type(e).__name__)
+print(json.dumps(out))
+"""
+    res = subprocess.run([sys.executable, "-c", code], cwd=REPO,
+                         capture_output=True, text=True, timeout=60)
+    assert res.returncode == 0, res.stderr[-500:]
+    out = json.loads(res.stdout)
+    assert len(out) == 4 and "returned" not in out, out
 
 
 # Broad garbage battery for JS-side totality: every Node verifier must throw a

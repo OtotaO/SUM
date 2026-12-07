@@ -94,12 +94,11 @@ _DEFAULT_DISCLOSURE = (
 
 
 # Rate / probability quantities cross the wire as INTEGER micro-units
-# (1e-6 resolution), never as floats. SUM's Node JCS canonicaliser
-# rejects floats outright — cross-runtime float formatting is the
-# integer-vs-float-zero hazard the render-receipt format warns about, so
-# a float-bearing payload would not be cross-runtime verifiable. Integers
-# canonicalise byte-identically in every runtime. _MICRO_SCALE matches
-# the old 6-decimal rounding exactly (1e6 = 10 ** _LOSS_DECIMALS).
+# (1e-6 resolution), never as floats, so replay compares them by exact
+# integer equality. Integers within 2^53 - 1 in magnitude canonicalise
+# byte-identically in Python and Node, and the verifiers of both refuse a
+# larger one. _MICRO_SCALE matches the old 6-decimal rounding exactly
+# (1e6 = 10 ** _LOSS_DECIMALS).
 _MICRO_SCALE = 10 ** _LOSS_DECIMALS
 
 
@@ -249,8 +248,9 @@ def build_payload(
         method=guarantee.method,
     )
 
-    # Every value is int | str | bool | list[str] — float-free, so the
-    # payload canonicalises byte-identically in Python and Node. The four
+    # Every value is int | str | bool | list[str], float-free; the signer
+    # refuses an integer above 2^53 - 1 in magnitude, so the payload
+    # canonicalises byte-identically in Python and Node. The four
     # rate/probability quantities ride as integer micro-units (see
     # _to_micro); n is a count, controlled a bool, the rest strings.
     payload: dict[str, Any] = {

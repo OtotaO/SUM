@@ -620,3 +620,46 @@ class TestSignerSizeRefusal:
         assert "the limit is 512" in err.getvalue()
         assert not (tmp_path / "keys").exists()
         assert not (tmp_path / "chain.json").exists()
+
+    def test_mint_chain_refuses_a_hop_number_above_2_53_and_exits_2(self, tmp_path):
+        """The chain payload copies each hop's n. A hop from another issuer
+        with n above 2^53 - 1 (signed here over Python's bytes, since
+        sign_jose_envelope refuses it) makes the signer refuse the chain like
+        its size limits: exit 2, and --gen-key writes no key. Before, that
+        refusal escaped as an unclassed error (exit 1)."""
+        import base64
+
+        from cryptography.hazmat.primitives import serialization
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+        from sum_cli.main import main
+        from sum_engine_internal.infrastructure.jcs import canonicalize
+
+        def b64u(raw: bytes) -> str:
+            return base64.urlsafe_b64encode(raw).rstrip(b"=").decode("ascii")
+
+        d = Path(__file__).resolve().parents[1] / "fixtures" / "chain_receipts_billsum"
+        hop = json.loads((d / "hop2_extractive.golden.json").read_text())
+        hop["payload"]["n"] = 2**60
+        hop["kid"] = "other-issuer"
+        sk = Ed25519PrivateKey.generate()
+        header = {"alg": "EdDSA", "kid": "other-issuer", "b64": False, "crit": ["b64"]}
+        proto = b64u(json.dumps(header, separators=(",", ":")).encode())
+        hop["jws"] = f"{proto}..{b64u(sk.sign(proto.encode() + b'.' + canonicalize(hop['payload'])))}"
+        jwks = json.loads((d / "jwks.json").read_text())
+        x = b64u(sk.public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw))
+        jwks["keys"].append({"kty": "OKP", "crv": "Ed25519", "x": x, "kid": "other-issuer"})
+        (tmp_path / "hop2.json").write_text(json.dumps(hop))
+        (tmp_path / "jwks.json").write_text(json.dumps(jwks))
+        with _cap() as (_, err):
+            rc = main([
+                "mint-chain",
+                "--hop", str(d / "hop1_summarize.golden.json"),
+                "--hop", str(tmp_path / "hop2.json"),
+                "--hops-jwks", str(tmp_path / "jwks.json"),
+                "--gen-key", str(tmp_path / "keys"),
+                "--out", str(tmp_path / "chain.json"),
+            ])
+        assert rc == 2
+        assert "the limit is 2^53 - 1" in err.getvalue()
+        assert not (tmp_path / "keys").exists()
+        assert not (tmp_path / "chain.json").exists()

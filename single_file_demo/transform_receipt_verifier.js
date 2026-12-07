@@ -74,25 +74,28 @@ export const MAX_PROTECTED_HEADER_B64_CHARS = 512;
 export const MAX_PAYLOAD_JCS_BYTES = 128000;
 
 // The largest magnitude a payload number may have: 2^53 - 1
-// (Number.MAX_SAFE_INTEGER). Above it the runtimes canonicalize differently:
-// JSON.parse rounds 9007199254740993 to 9007199254740992 and canonicalize
-// writes 10^21 as 1e+21, while Python keeps the digits it read, so a signature
-// over one runtime's bytes fails in the other. Every number above the bound is
-// a whole number, and after parsing 1e21 and 1000000000000000000000 are the
-// same number, so the bound applies however a number is written. The Python
-// verifier applies it at the same step, with the same class.
+// (Number.MAX_SAFE_INTEGER). Above it, for example, JSON.parse reads
+// 9007199254740993 as 9007199254740992 and canonicalize writes the integer
+// 10^21 as 1e+21, while Python writes an integer's exact digits; a signature
+// over one runtime's bytes then fails in the other. Every number above
+// the bound is a whole number, and after parsing 1e21 and
+// 1000000000000000000000 are the same number, so the bound applies however a
+// number is written. The Python verifier applies it at the same step, with
+// the same class.
 export const MAX_PAYLOAD_NUMBER_MAGNITUDE = Number.MAX_SAFE_INTEGER;
 
-// The first finite number in `value` above the bound, or undefined. An explicit
-// stack, so nesting depth does not change where a payload fails.
+// The first finite number in `value` above the bound, or undefined. An object
+// reached twice (shared, or a cycle in an object built in code) is walked once.
 function numberBeyondMagnitude(value) {
   const stack = [value];
+  const seen = new Set();
   while (stack.length > 0) {
     const v = stack.pop();
     if (typeof v === "number") {
       // NaN and the infinities fail canonicalization, as before.
       if (Number.isFinite(v) && Math.abs(v) > MAX_PAYLOAD_NUMBER_MAGNITUDE) return v;
-    } else if (v !== null && typeof v === "object") {
+    } else if (v !== null && typeof v === "object" && !seen.has(v)) {
+      seen.add(v);
       for (const k of Object.keys(v)) stack.push(v[k]);
     }
   }
@@ -325,7 +328,7 @@ export async function verifyTransformReceipt(receipt, jwks, opts) {
   if (big !== undefined) {
     throw new VerifyError(
       ERROR_CLASSES.MALFORMED_RECEIPT,
-      `payload holds ${big}, a number above 2^53 - 1 in magnitude; the JavaScript verifiers cannot hold it exactly, so the runtimes would sign and check different bytes (write such a value as a string)`,
+      `payload holds ${big}; the limit is 2^53 - 1 in magnitude (write a larger value as a string)`,
     );
   }
   // canonicalize throws a plain Error on a lone surrogate or a non-finite

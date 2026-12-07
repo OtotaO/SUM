@@ -73,11 +73,11 @@ SUPPORTED_SIGNATURE_ALGORITHMS: frozenset[str] = frozenset({"EdDSA"})
 MAX_PROTECTED_HEADER_B64_CHARS = 512
 MAX_PAYLOAD_JCS_BYTES = 128_000
 
-# The largest magnitude a payload number may have: 2^53 - 1, the largest
-# integer a JavaScript number holds exactly. Above it the runtimes canonicalize
-# differently: JSON.parse rounds 9007199254740993 to 9007199254740992 and the JS
-# canonicalizer writes 10^21 as 1e+21, while Python keeps the digits it read.
-# A signature over one runtime's bytes then fails in the other. Every number
+# The largest magnitude a payload number may have: 2^53 - 1, JavaScript's
+# Number.MAX_SAFE_INTEGER. Above it, for example, JSON.parse reads
+# 9007199254740993 as 9007199254740992 and the JS canonicalizer writes the
+# integer 10^21 as 1e+21, while Python writes an integer's exact digits; a
+# signature over one runtime's bytes then fails in the other. Every number
 # above this bound is a whole number, and JS cannot tell 1e21 from
 # 1000000000000000000000 after parsing, so the bound applies to every number,
 # however it is written. The three JS verifiers apply it at the same step.
@@ -86,9 +86,10 @@ MAX_PAYLOAD_NUMBER_MAGNITUDE = 2 ** 53 - 1
 
 def _number_beyond_magnitude(value: Any) -> int | float | None:
     """The first finite number in ``value`` whose magnitude is above
-    MAX_PAYLOAD_NUMBER_MAGNITUDE, or None. Walks with an explicit stack, so
-    nesting depth does not change where a payload fails."""
+    MAX_PAYLOAD_NUMBER_MAGNITUDE, or None. A container reached twice (shared,
+    or a cycle in an object built in code) is walked once."""
     stack = [value]
+    seen: set[int] = set()
     while stack:
         v = stack.pop()
         if isinstance(v, bool):
@@ -100,10 +101,11 @@ def _number_beyond_magnitude(value: Any) -> int | float | None:
             # NaN and the infinities fail canonicalization, as before.
             if math.isfinite(v) and abs(v) > MAX_PAYLOAD_NUMBER_MAGNITUDE:
                 return v
-        elif isinstance(v, Mapping):
-            stack.extend(v.values())
-        elif isinstance(v, (list, tuple)):
-            stack.extend(v)
+        elif isinstance(v, (Mapping, list, tuple)):
+            if id(v) in seen:
+                continue
+            seen.add(id(v))
+            stack.extend(v.values() if isinstance(v, Mapping) else v)
     return None
 
 
@@ -111,9 +113,8 @@ def _number_message(v: int | float) -> str:
     # repr of an int past 4,300 digits raises ValueError, so a long one is
     # described by its size.
     text = repr(v) if isinstance(v, float) or v.bit_length() <= 128 else f"an integer of {v.bit_length()} bits"
-    return (f"payload holds {text}, a number above 2^53 - 1 in magnitude; "
-            "the JavaScript verifiers cannot hold it exactly, so the runtimes "
-            "would sign and check different bytes (write such a value as a string)")
+    return (f"payload holds {text}; the limit is 2^53 - 1 in magnitude "
+            "(write a larger value as a string)")
 
 
 def _is_http_url(v: object) -> bool:

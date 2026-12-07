@@ -1,6 +1,6 @@
 {
   "schema": "sum.self_attestation.v1",
-  "issued_at": "2026-12-07T02:48:38Z",
+  "issued_at": "2026-12-07T02:58:53Z",
   "doc_count": 6,
   "docs": [
     {
@@ -14,19 +14,19 @@
     },
     {
       "path": "CHANGELOG.md",
-      "source_uri": "sha256:7b74c180ba2b3fb20c2e9aeb992e1d7544b8820ac7f97fba3e01a09339d4fa9d",
+      "source_uri": "sha256:12c1398ee37e64347f8e3e53884233a3921631ff9df20065ab0f84572cc15201",
       "input_format": "markdown",
       "converter": "passthrough",
-      "markdown_sha256": "7b74c180ba2b3fb20c2e9aeb992e1d7544b8820ac7f97fba3e01a09339d4fa9d",
-      "axiom_count": 706,
-      "state_integer_digits": 13300
+      "markdown_sha256": "12c1398ee37e64347f8e3e53884233a3921631ff9df20065ab0f84572cc15201",
+      "axiom_count": 703,
+      "state_integer_digits": 13243
     },
     {
       "path": "docs/PROOF_BOUNDARY.md",
-      "source_uri": "sha256:b2a4f78ef2078ed6eff8893431cc75cb82a915f5e3656b8f075f51fec54f7cbb",
+      "source_uri": "sha256:7d6a947d6e5692e182b0f7edee13346607c2f5127ccb07cc9e8a24ad9359defd",
       "input_format": "markdown",
       "converter": "passthrough",
-      "markdown_sha256": "b2a4f78ef2078ed6eff8893431cc75cb82a915f5e3656b8f075f51fec54f7cbb",
+      "markdown_sha256": "7d6a947d6e5692e182b0f7edee13346607c2f5127ccb07cc9e8a24ad9359defd",
       "axiom_count": 190,
       "state_integer_digits": 3575
     },
@@ -41,21 +41,21 @@
     },
     {
       "path": "docs/RENDER_RECEIPT_FORMAT.md",
-      "source_uri": "sha256:d5adcef60dc48a07d08f384fd1ee85836594607063fc72e9a4427ac54f5bf4c5",
+      "source_uri": "sha256:edf6af544d5af08e23a44597e13fa9e34287aa185d47580f008833ca7b40f681",
       "input_format": "markdown",
       "converter": "passthrough",
-      "markdown_sha256": "d5adcef60dc48a07d08f384fd1ee85836594607063fc72e9a4427ac54f5bf4c5",
+      "markdown_sha256": "edf6af544d5af08e23a44597e13fa9e34287aa185d47580f008833ca7b40f681",
       "axiom_count": 70,
-      "state_integer_digits": 1317
+      "state_integer_digits": 1316
     },
     {
       "path": "docs/TRANSFORM_RECEIPT_FORMAT.md",
-      "source_uri": "sha256:d33baadce0c759a263036d713ca3265af502d41a19437b88aa9e7e53242826be",
+      "source_uri": "sha256:ac3a2df42671b447ded9441740fa685bf5d5f7bbf16ea4e8d5d8657023953615",
       "input_format": "markdown",
       "converter": "passthrough",
-      "markdown_sha256": "d33baadce0c759a263036d713ca3265af502d41a19437b88aa9e7e53242826be",
+      "markdown_sha256": "ac3a2df42671b447ded9441740fa685bf5d5f7bbf16ea4e8d5d8657023953615",
       "axiom_count": 43,
-      "state_integer_digits": 810
+      "state_integer_digits": 809
     }
   ],
   "jsonl_path": "meta/self_attestation.jsonl",
