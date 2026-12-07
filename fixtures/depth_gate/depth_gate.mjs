@@ -17,7 +17,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, basename, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { distill, passages, DISTILLER_ID } from '../../single_file_demo/distiller.js';
+import { distillRecord, passages, DISTILLER_ID } from '../../single_file_demo/distiller.js';
 
 export const GATE_ID = 'sum.depth_gate.v1';
 export const TEXT_COUNT = 8;
@@ -25,7 +25,6 @@ export const MARKS_MIN = 3, MARKS_MAX = 5;
 // The share of the text's passage characters each arm may use. The gate reads
 // 0.1 (the depth reader's "brief"); the others are reported, never gated.
 export const SHARES = [['brief', 0.1], ['summary', 0.25], ['half', 0.5]];
-const DEPTH_ORDER = ['headline', 'brief', 'summary', 'half', 'full text'];
 
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 
@@ -67,7 +66,10 @@ export function blockOpeners(text, spans) {
 // reader's own budget rule (distiller.js depthCounts): the longest prefix of
 // its ordering whose passages fit share x the text's passage characters, and
 // always at least one passage. Only the ordering differs:
-//   distill: the reader's ranking (its own view at that depth);
+//   distill: the reader's ranking. At a share the reader shows as a depth
+//            this is that depth; the reader hides a share depth whose size
+//            equals one of its word-budget depths, and the arm is then that
+//            depth, so the arm never depends on which label survived;
 //   lead:    the passages in text order;
 //   outline: block openers (see blockOpeners) in text order, then the other
 //            passages in text order.
@@ -85,20 +87,8 @@ function prefixWithin(order, spans, cap) {
   return rangesOf(out, spans);
 }
 
-// The depth reader's set at a share is the depth with that label; a depth the
-// reader dropped because it equalled the one before it falls back to that one.
-function readerSet(d, label) {
-  let last = d.depths[0];
-  for (const name of DEPTH_ORDER) {
-    const hit = d.depths.find(x => x.label === name);
-    if (hit) last = hit;
-    if (name === label) break;
-  }
-  return last.passages.map(p => ({ start: p.start, end: p.end }));
-}
-
 export function arms(text) {
-  const spans = passages(text), d = distill(text);
+  const spans = passages(text), record = distillRecord(text);
   const total = spans.reduce((a, s) => a + s.end - s.start, 0);
   const sourceOrder = spans.map((_, i) => i);
   const open = blockOpeners(text, spans);
@@ -108,12 +98,12 @@ export function arms(text) {
     const cap = share * total;
     out[label] = {
       cap: Math.floor(cap),
-      distill: readerSet(d, label),
+      distill: prefixWithin(record.ranking, spans, cap),
       lead: prefixWithin(spans.map((_, i) => i), spans, cap),
       outline: prefixWithin(outlineOrder, spans, cap),
     };
   }
-  return { spans, total, method: d.method, arms: out };
+  return { spans, total, method: record.method, arms: out };
 }
 
 // A mark counts as kept only when every non-whitespace character of it lies

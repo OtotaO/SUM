@@ -41,8 +41,7 @@ held-out run still waits for the operator's 8 marked texts.
 ## How to mark the texts
 
 1. Pick 8 long texts that have never been opened in the depth reader or the
-   review page. Each must be plain text or Markdown, UTF-8, under 100,000
-   characters.
+   review page. Each must be plain text or Markdown, UTF-8.
 2. Put them in one folder **outside this repository**, each as `NAME.txt` or
    `NAME.md`.
 3. Before looking at any view of a text, read it and copy 3 to 5 sentences
@@ -64,15 +63,17 @@ held-out run still waits for the operator's 8 marked texts.
 
 ## What is compared
 
-Each arm is a set of the depth reader's own passages (its sentences), chosen
+Each arm is a set of the depth reader's own passages (its sentences; one over
+1,200 characters is cut into pieces), chosen
 by the reader's own budget rule: the longest prefix of the arm's ordering whose
 passages fit a share of the text's passage characters, and always at least one
 passage. Only the ordering differs, so the test isolates the reader's ranking.
 The gate reads the 0.1 share. Shares 0.25 and 0.5 are reported, never gated.
 
 - **distill**: the reader's ranking, so the arm is the reader's own view at
-  that depth. When the reader dropped a depth because it repeated the one
-  before, the one before is used.
+  that share. The reader hides a share depth whose size equals one of its
+  word-budget depths ("about 250 words" and so on); the arm is then that
+  depth, the same passages under another label.
 - **lead**: the passages in text order.
 - **outline**: block openers in text order (the first passage, every heading
   line, the first passage after a heading, the first passage after a blank

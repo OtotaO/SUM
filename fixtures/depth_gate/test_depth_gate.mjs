@@ -24,6 +24,15 @@ const OUT_MARKS = ['Rain fell on the eastern hills.', 'Sheep moved to the lower 
 const section = (h, m, k) => `## ${h}\n\n${m} ${Array.from({ length: 6 }, (_, i) => `Detail ${k}${i} repeats the common phrase about weather reports and weather maps.`).join(' ')}`;
 const OUT_TEXT = [section('Weather', OUT_MARKS[0], 'a'), section('Flocks', OUT_MARKS[1], 'b'), section('Trade', OUT_MARKS[2], 'c')].join('\n\n');
 
+// The reader hides a share depth whose count equals one of its word-budget depths. On this text
+// 'brief' equals 'about 250 words' (20 passages); the gated arm must be those 20, not the headline.
+const HIDDEN_BRIEF_TEXT = (() => {
+  const w = ['river', 'stone', 'bridge', 'market', 'lantern', 'harbor', 'meadow', 'engine', 'signal', 'garden', 'ladder', 'window'];
+  let seed = 7; const pick = () => w[Math.floor((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648 * w.length)];
+  return Array.from({ length: 200 }, (_, i) => `Sentence ${i} notes the ${pick()} near the ${pick()} and the ${pick()} today.`).join(' ');
+})();
+const rangesOfDepth = depth => depth.passages.map(p => ({ start: p.start, end: p.end }));
+
 test('lead wins when the marks open the text and the body repeats other words', () => {
   const b = scoreText(LEAD_TEXT, LEAD_MARKS).depths.brief;
   assert.equal(b.lead.kept_marks, 3);
@@ -57,14 +66,26 @@ test('every arm stays within the cap unless one passage alone exceeds it, and th
   assert.equal(b.lead.over_cap, true);
 });
 
-test('the brief set equals the depth reader brief, or the headline when brief was dropped', () => {
+test('the distill arm is the reader\'s own set at each share, whichever label the reader shows it under', () => {
   const d = distill(LEAD_TEXT), brief = d.depths.find(x => x.label === 'brief');
-  assert.deepEqual(arms(LEAD_TEXT).arms.brief.distill, brief.passages.map(p => ({ start: p.start, end: p.end })));
-  // One long passage that ranks first fills the headline and the 10% cap alike.
+  assert.deepEqual(arms(LEAD_TEXT).arms.brief.distill, rangesOfDepth(brief));
+  // One long passage that ranks first fills the headline and the 10% cap alike, so the reader hides brief.
   const text = `${'The river and the harbor and the boat and the dock and the river harbor boat dock again. '.repeat(1).trim()} ${Array.from({ length: 6 }, (_, i) => filler(i)).join(' ')} The river harbor boat dock.`;
   const dd = distill(text);
   assert.equal(dd.depths.some(x => x.label === 'brief'), false);
-  assert.deepEqual(arms(text).arms.brief.distill, dd.depths[0].passages.map(p => ({ start: p.start, end: p.end })));
+  assert.deepEqual(arms(text).arms.brief.distill, rangesOfDepth(dd.depths[0]));
+  // Here brief has the count of 'about 250 words' (20 passages), which sorts first, so brief is hidden behind it.
+  const dh = distill(HIDDEN_BRIEF_TEXT), ah = arms(HIDDEN_BRIEF_TEXT).arms;
+  assert.equal(dh.depths.some(x => x.label === 'brief'), false);
+  assert.deepEqual(ah.brief.distill, rangesOfDepth(dh.depths.find(x => x.label === 'about 250 words')));
+  assert.equal(ah.brief.distill.length, 20);
+  for (const t of [HIDDEN_BRIEF_TEXT, LEAD_TEXT, DIST_TEXT, OUT_TEXT]) {
+    const dt = distill(t), at = arms(t).arms;
+    for (const label of ['brief', 'summary', 'half']) {
+      const depth = dt.depths.find(x => x.label === label);
+      if (depth) assert.deepEqual(at[label].distill, rangesOfDepth(depth), label);
+    }
+  }
 });
 
 test('a mark must occur exactly once; whitespace runs match any whitespace', () => {
