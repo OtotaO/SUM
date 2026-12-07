@@ -4,7 +4,7 @@ import { mkdtempSync, writeFileSync, rmSync, appendFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
-import { clopperPearson, mcnemarExact, buildSheet, summarize, CONDITIONS } from './pilot_report.mjs';
+import { clopperPearson, mcnemarExact, buildSheet, summarize, consumption, CONDITIONS } from './pilot_report.mjs';
 
 const near = (a, b) => assert.ok(Math.abs(a - b) < 5e-5, `${a} vs ${b}`);
 
@@ -82,7 +82,8 @@ test('summary: screen outcomes, consumption from the ledger, the reading through
     assert.match(screen, /\| full-context \| 0 \| 1 \| 1\.000 \|/);
     assert.match(screen, /\| rolling-summary \| 1 \| 1 \| 1\.000 \|/);
     // sum-memory: billed 0.01 + 0 + 0.01 + (0.0005 - 0.01) + 0.000056; the call with no response keeps its 0.01.
-    assert.match(screen, /\| sum-memory \| 2 \| 1 \| 1100 \| 500 \| 110 \| \$0\.0106 \| \$0\.0106 \| 3 \| 400 \|/);
+    assert.match(screen, /\| sum-memory \| 0 \| 0 \| 2 \| 1 \| 1100 \| 500 \| 110 \| \$0\.0106 \| \$0\.0106 \| 3 \| 400 \|/);
+    assert.match(screen, /\| harness-compaction \| 1 \| 0 \| 1 \| 0 \|/, 'one episode not run, one call');
     assert.match(screen, /entries left out of a view, at most: 3; entries refused: 2, kept after a remedy: 1; turns showing recovered source text: 1 \(2 windows\)/);
     assert.match(screen, /\| harness-compaction \| t2 \| not run \|/);
     assert.match(screen, /agree on the number of calls for every episode/);
@@ -99,6 +100,13 @@ test('summary: screen outcomes, consumption from the ledger, the reading through
     assert.match(read, /\| full-context \| 1 \| 0 \| 1\.000 \|/);
     delete form.q1[Object.keys(form.q1)[0]];
     assert.match(summarize(records, tasks, ledger, form, key), /\(1 unread\)/);
+
+    // Consumption alone says nothing about outcomes, so it can be read before the blind reading.
+    const used = consumption(records, tasks, ledger);
+    assert.match(used, /\| sum-memory \| 0 \| 0 \| 2 \| 1 \| 1100 \| 500 \| 110 \|/);
+    assert.match(used, /\| sum-memory \| t1 \| yes \| 1 \| 1 \|/);
+    assert.match(used, /\| harness-compaction \| t2 \| not run \|/);
+    assert.doesNotMatch(used.replace(/infrastructure failures?/gi, ''), /success|failure|critical|right|wrong|superseded|McNemar|interval/i);
 
     appendFileSync(ledger, row({ task: 't1', condition: 'full-context', attempt: 0, status: 200, prompt_tokens: 1, completion_tokens: 1, cost_usd: 0 }));
     assert.match(summarize(records, tasks, ledger), /disagree on calls .*full-context t1: ledger 2 calls answered, run record 1/);

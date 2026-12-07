@@ -6,6 +6,10 @@
 //     reader fills in. KEY_FILE holds the salt and the letters; the sheet carries the key's SHA-256, so a key shown
 //     later can be checked against it.
 //
+//   node scripts/memory/pilot_report.mjs consumption RECORDS_DIR TASKS_DIR LEDGER
+//     Consumption per condition and per episode, and each condition's own measures, with nothing that shows
+//     whether an answer was right: it can be read, and committed, before the blind reading.
+//
 //   node scripts/memory/pilot_report.mjs summary RECORDS_DIR TASKS_DIR LEDGER [VERDICTS KEY_FILE]
 //     Outcomes per condition, SUM memory paired with each other condition, consumption per condition and per
 //     episode, and each condition's own measures (the headings of the output say what each figure is). Without
@@ -133,9 +137,8 @@ function conditionMeasure(c, ep) {
   return '';
 }
 
-export function summarize(records, tasks, ledgerFile, verdicts = null, key = null) {
-  const qs = questionsOf(tasks), marks = questionMarks(records, qs, verdicts, key), { byEpisode, total } = ledgerByEpisode(ledgerFile);
-  const pct = x => (100 * x).toFixed(1), usd = x => `$${x.toFixed(4)}`;
+function outcomesSection(records, tasks, verdicts, key) {
+  const qs = questionsOf(tasks), marks = questionMarks(records, qs, verdicts, key), pct = x => (100 * x).toFixed(1);
   const fcRight = qs.filter(q => marks['full-context'][q.id]?.right === true).map(q => q.id);
   const out = [`Outcomes from ${verdicts ? "the person's reading (verdicts.json)" : 'the regular-expression screen, which is not the primary outcome'}. An episode succeeds when every one of its questions is right; a question is right when it is correct, with no critical violation and no superseded value given as current.`, '',
     '| Condition | Episodes read | Not run | Infrastructure failures | Successes | 95% interval (exact) | Episodes with a critical violation | Questions right | Right of the questions full-context got right | Answers giving a superseded value |', '|---|---|---|---|---|---|---|---|---|---|'];
@@ -160,26 +163,47 @@ export function summarize(records, tasks, ledgerFile, verdicts = null, key = nul
     }
     out.push(`| ${c} | ${b} | ${d} | ${mcnemarExact(b, d).toFixed(3)} |`);
   }
+  return { lines: out, outcomes };
+}
+
+/** Consumption tables; with `outcomes`, the per-episode table also shows each episode's outcome. */
+function consumptionSection(records, tasks, ledgerFile, outcomes = null) {
+  const { byEpisode, total } = ledgerByEpisode(ledgerFile), usd = x => `$${x.toFixed(4)}`;
   const sumOf = (c, f) => tasks.reduce((a, t) => a + (byEpisode[`${c}|${t.id}`]?.[f] ?? 0), 0);
-  out.push('', 'Consumption. From the ledger, every attempt (retries and infrastructure reruns included): calls answered, retries, tokens, and cost as billed (cached input at the cached price) and with every input token at the full price. From the run records: elapsed time and the largest carried memory, which is reported apart from the cost.', '',
-    '| Condition | Calls | Retries | Input tokens | Cached input tokens | Output tokens | Cost billed | Cost at full price | Elapsed (s) | Largest carried memory (bytes) |', '|---|---|---|---|---|---|---|---|---|---|');
+  const out = ['Consumption. From the ledger, every attempt (retries and infrastructure reruns included): calls answered, retries, tokens, and cost as billed (cached input at the cached price) and with every input token at the full price. From the run records: episodes not run or failed for infrastructure, elapsed time and the largest carried memory, which is reported apart from the cost.', '',
+    '| Condition | Not run | Infrastructure failures | Calls | Retries | Input tokens | Cached input tokens | Output tokens | Cost billed | Cost at full price | Elapsed (s) | Largest carried memory (bytes) |', '|---|---|---|---|---|---|---|---|---|---|---|---|'];
   for (const c of CONDITIONS) {
-    const eps = tasks.map(t => episodeOf(records, c, t.id)).filter(Boolean);
-    out.push(`| ${c} | ${sumOf(c, 'calls')} | ${sumOf(c, 'retries')} | ${sumOf(c, 'input')} | ${sumOf(c, 'cached')} | ${sumOf(c, 'output')} | ${usd(sumOf(c, 'billed'))} | ${usd(sumOf(c, 'full_price'))} | ${(eps.reduce((a, e) => a + (e.elapsed_ms ?? 0), 0) / 1000).toFixed(0)} | ${Math.max(0, ...eps.map(e => e.peak_memory_bytes ?? 0))} |`);
+    const all = tasks.map(t => episodeOf(records, c, t.id)), eps = all.filter(Boolean);
+    out.push(`| ${c} | ${all.filter(e => !e || e.not_run).length} | ${all.filter(e => e?.infra_failed).length} | ${sumOf(c, 'calls')} | ${sumOf(c, 'retries')} | ${sumOf(c, 'input')} | ${sumOf(c, 'cached')} | ${sumOf(c, 'output')} | ${usd(sumOf(c, 'billed'))} | ${usd(sumOf(c, 'full_price'))} | ${(eps.reduce((a, e) => a + (e.elapsed_ms ?? 0), 0) / 1000).toFixed(0)} | ${Math.max(0, ...eps.map(e => e.peak_memory_bytes ?? 0))} |`);
   }
-  out.push('', '| Condition | Task | Outcome | Critical | Calls | Retries | Input tokens | Output tokens | Cost billed | Elapsed (s) | Agent errors | Measures |', '|---|---|---|---|---|---|---|---|---|---|---|---|');
+  const head = outcomes ? '| Condition | Task | Outcome | Critical | ' : '| Condition | Task | Run | ';
+  out.push('', `${head}Calls | Retries | Input tokens | Output tokens | Cost billed | Elapsed (s) | Agent errors | Measures |`, `|---|---|${outcomes ? '---|---|' : '---|'}---|---|---|---|---|---|---|---|`);
   const disagree = [];
   for (const c of CONDITIONS) for (const t of tasks) {
-    const ep = episodeOf(records, c, t.id), o = outcomes[c][t.id], l = byEpisode[`${c}|${t.id}`] ?? {};
-    const shown = !ep || ep.not_run ? 'not run' : ep.infra_failed ? 'infrastructure failure' : o === 'unread' ? 'unread' : o.success ? 'success' : 'failure';
-    out.push(`| ${c} | ${t.id} | ${shown} | ${o && o !== 'unread' && o.critical ? 'yes' : ''} | ${l.calls ?? 0} | ${l.retries ?? 0} | ${l.input ?? 0} | ${l.output ?? 0} | ${usd(l.billed ?? 0)} | ${((ep?.elapsed_ms ?? 0) / 1000).toFixed(0)} | ${ep?.errors ?? ''} | ${ep && !ep.not_run ? conditionMeasure(c, ep) : ''} |`);
+    const ep = episodeOf(records, c, t.id), l = byEpisode[`${c}|${t.id}`] ?? {};
+    const ran = !ep || ep.not_run ? 'not run' : ep.infra_failed ? 'infrastructure failure' : null;
+    let cells;
+    if (outcomes) { const o = outcomes[c][t.id]; cells = `${ran ?? (o === 'unread' ? 'unread' : o.success ? 'success' : 'failure')} | ${o && o !== 'unread' && o.critical ? 'yes' : ''}`; }
+    else cells = ran ?? 'yes';
+    out.push(`| ${c} | ${t.id} | ${cells} | ${l.calls ?? 0} | ${l.retries ?? 0} | ${l.input ?? 0} | ${l.output ?? 0} | ${usd(l.billed ?? 0)} | ${((ep?.elapsed_ms ?? 0) / 1000).toFixed(0)} | ${ep?.errors ?? ''} | ${ep && !ep.not_run ? conditionMeasure(c, ep) : ''} |`);
     // The ledger is shared, so a condition run twice over the same tasks would be counted twice: check it.
     const recorded = ep ? [ep, ...(ep.infra_failed_attempts ?? [])].reduce((a, e) => a + traceOf(e).length, 0) : 0;
     if ((l.calls ?? 0) !== recorded) disagree.push(`${c} ${t.id}: ledger ${l.calls ?? 0} calls answered, run record ${recorded}`);
   }
   out.push('', disagree.length ? `The ledger and the run records disagree on calls (the ledger figures above include calls the records do not show): ${disagree.join('; ')}.` : 'The ledger and the run records agree on the number of calls for every episode.',
     '', `Ledger total, every run on it: ${usd(total)}.`);
-  return out.join('\n') + '\n';
+  return out;
+}
+
+/** Outcomes, SUM memory paired with each other condition, and consumption with each episode's outcome. */
+export function summarize(records, tasks, ledgerFile, verdicts = null, key = null) {
+  const { lines, outcomes } = outcomesSection(records, tasks, verdicts, key);
+  return [...lines, '', ...consumptionSection(records, tasks, ledgerFile, outcomes)].join('\n') + '\n';
+}
+
+/** Consumption only: nothing in it shows whether an answer was right, so it can be read before the blind reading. */
+export function consumption(records, tasks, ledgerFile) {
+  return consumptionSection(records, tasks, ledgerFile).join('\n') + '\n';
 }
 
 function main(argv) {
@@ -201,7 +225,11 @@ function main(argv) {
     process.stdout.write(summarize(loadRecords(a[0]), tasks, a[2], verdicts, key));
     return 0;
   }
-  console.error('Usage: pilot_report.mjs sheet RECORDS_DIR TASKS_DIR SHEET_DIR KEY_FILE | summary RECORDS_DIR TASKS_DIR LEDGER [VERDICTS KEY_FILE]');
+  if (cmd === 'consumption' && a.length === 3) {
+    process.stdout.write(consumption(loadRecords(a[0]), JSON.parse(readFileSync(path.join(a[1], 'tasks.json'), 'utf8')).tasks, a[2]));
+    return 0;
+  }
+  console.error('Usage: pilot_report.mjs sheet RECORDS_DIR TASKS_DIR SHEET_DIR KEY_FILE | consumption RECORDS_DIR TASKS_DIR LEDGER | summary RECORDS_DIR TASKS_DIR LEDGER [VERDICTS KEY_FILE]');
   return 2;
 }
 
