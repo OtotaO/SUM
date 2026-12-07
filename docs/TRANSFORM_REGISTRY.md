@@ -28,9 +28,6 @@ Every existing verb in SUM is one shape:
 - Cross-runtime byte-stable canonical form (RFC 8785 JCS).
 - Ed25519 receipt format (`sum.transform_receipt.v1`).
 - JWKS distribution + revocation.
-- Audit-log emission (`sum.audit_log.v1` with `operation: "transform"`).
-- Compliance hookup (the six per-regime validators consume the audit log regime-agnostically).
-- Cache-coherent KV storage (content-addressed by `(transform, parameters, input)`).
 
 No new architecture per transform. Just a transform function + a registration line.
 
@@ -104,16 +101,19 @@ POST /api/transform
   "transform": "slider",
   "input": { "triples": [["alice","likes","cats"]], "source_uri": null },
   "parameters": { "density": 1.0, "length": 0.5, "formality": 0.5, "audience": 0.5, "perspective": 0.5 },
-  "provider": "anthropic",    // optional
-  "force_render": false       // optional
+  "source_chain": [ ... ]     // optional
 }
 → HTTP 200
 {
   "output": { ... transform-specific shape ... },
   "transform_id": "<sha256-trunc-16>",
-  "cache_status": "miss" | "hit" | "bypass",
   "wall_clock_ms": 53,
-  "transform_receipt": { ... sum.transform_receipt.v1 ... }
+  "model": "...",
+  "provider": "...",
+  "digital_source_type": "...",
+  "llm_calls_made": 0,
+  "extra": { ... },
+  "transform_receipt": { ... sum.transform_receipt.v1 ... }   // absent unless signing is configured and succeeds
 }
 ```
 
@@ -127,15 +127,15 @@ The dispatch surface is `sum transform apply <name> --input <file|-> --parameter
 # List registered transforms
 sum transform list
 
-# Slider — parameters as a JSON object
-sum transform apply slider --input bundle.json \
+# Slider: input {"triples": [[s, p, o], ...]}, parameters as a JSON object
+sum transform apply slider --input triples.json \
   --parameters '{"density":1.0,"length":0.5,"formality":0.5,"audience":0.5,"perspective":0.5}'
 
-# Extract tags from text (read from stdin)
-sum transform apply extract --input - --parameters '{"multi_school":true,"max_tags":32}' < text.txt
+# Extract tags from text: input {"text": "..."} (read from stdin)
+sum transform apply extract --input - --parameters '{"multi_school":true,"max_tags":32}' < text.json
 
-# Compose multiple bundles
-sum transform apply compose --input bundles.json --parameters '{"merge":"lcm"}'
+# Compose multiple bundles: input {"bundles": [...]}
+sum transform apply compose --input bundles.json --parameters '{"merge_strategy":"lcm"}'
 ```
 
 `sum render` remains its own top-level CLI subcommand (it is NOT an alias under `transform`).
@@ -150,6 +150,8 @@ The MCP server today registers seventeen tools (enumerated from the running serv
 
 ## 4. Cache semantics
 
+Not implemented: neither the Worker route nor the Python CLI caches a transform result. This section is the design.
+
 Cache key derivation:
 
 ```
@@ -163,7 +165,7 @@ key = sha256( JCS({
 
 The provider is included so BYO-keys / operator-funded renders of the same `(transform, input, parameters)` don't serve cross-provider stale entries. The receipt's `provider` field already reflects what served, so HIT/MISS semantics match the trust-loop guarantees.
 
-Cache HIT serves the original transform_receipt verbatim, preserving `signed_at` per §1.3 of the receipt format spec.
+Cache HIT would serve the original transform_receipt verbatim, preserving `signed_at` per §1.4 of the receipt format spec.
 
 ---
 
@@ -260,6 +262,5 @@ The Python and TS slider implementations of the canonicalisation methods stay in
 - [`TRANSFORM_RECEIPT_FORMAT.md`](TRANSFORM_RECEIPT_FORMAT.md) — wire spec for the receipt every transform produces.
 - [`RENDER_RECEIPT_FORMAT.md`](RENDER_RECEIPT_FORMAT.md) — the prior-art receipt the slider currently produces; remains verifiable forever.
 - [`SLIDER_CONTRACT.md`](SLIDER_CONTRACT.md) — slider product's fact-preservation contract. Stays canonical for `transform: "slider"`.
-- [`AUDIT_LOG_FORMAT.md`](AUDIT_LOG_FORMAT.md) — audit-log rows every transform emits.
-- [`MCP_INTEGRATION.md`](MCP_INTEGRATION.md) — MCP surface; gets a `transform` tool after T1.
+- [`MCP_INTEGRATION.md`](MCP_INTEGRATION.md) — MCP surface.
 - [`OPERATOR_AUDIT_2026-05-12.md`](OPERATOR_AUDIT_2026-05-12.md) — operator-side state at the time of this design.

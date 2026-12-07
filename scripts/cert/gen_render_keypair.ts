@@ -4,16 +4,16 @@
 //   /tmp/render_receipt_private.jwk  — single-line JSON, the secret half
 //   /tmp/render_receipt_public.jwks  — single-line JSON of the {keys: [...]} JWKS
 //
-// Usage (from repo root, run from inside `worker/` so tsx resolves):
+// Usage, from the repo root. It needs only node:crypto and a Node that runs a
+// .ts file by stripping its types by default (22.18 or later in the 22 line,
+// or 23.6 or later); nothing to install:
+//   node scripts/cert/gen_render_keypair.ts [kid]
 //   cd worker
-//   npx tsx ../scripts/cert/gen_render_keypair.ts [kid]
-//   wrangler secret put RENDER_RECEIPT_SIGNING_JWK < /tmp/render_receipt_private.jwk
-//   wrangler secret put RENDER_RECEIPT_SIGNING_KID    # paste the kid printed below
-//   # then publish the public JWKS — preferred:
-//   #   CF dashboard → Worker → Settings → Variables → add
-//   #   RENDER_RECEIPT_PUBLIC_JWKS as plaintext, paste contents of
-//   #   /tmp/render_receipt_public.jwks. (Avoid putting JSON in
-//   #   wrangler.toml [vars] — escaping nightmare on merge.)
+//   npx wrangler secret put RENDER_RECEIPT_SIGNING_JWK < /tmp/render_receipt_private.jwk
+//   npx wrangler secret put RENDER_RECEIPT_SIGNING_KID    # paste the kid printed below
+//   # then publish the public JWKS in wrangler.toml [vars] as
+//   #   RENDER_RECEIPT_PUBLIC_JWKS (see the comments there: Wrangler
+//   #   >= 3.94 replaces dashboard-set vars on every deploy).
 //   # alternative one-shot at deploy time:
 //   #   wrangler deploy --var RENDER_RECEIPT_PUBLIC_JWKS:"$(cat /tmp/render_receipt_public.jwks)"
 //
@@ -26,17 +26,16 @@
 // Author: ototao
 // License: Apache License 2.0
 
-import { generateKeyPair, exportJWK } from "jose";
+import { generateKeyPairSync } from "node:crypto";
 import { writeFileSync } from "node:fs";
 
 async function main(): Promise<void> {
   const kid = process.argv[2] ?? `sum-render-${new Date().toISOString().slice(0, 10)}-1`;
-  const { publicKey, privateKey } = await generateKeyPair("EdDSA", {
-    crv: "Ed25519",
-    extractable: true,
-  });
-  const privateJwk = await exportJWK(privateKey);
-  const publicJwk = await exportJWK(publicKey);
+  // An Ed25519 KeyObject exports as an RFC 8037 OKP JWK: kty, crv and x, plus d
+  // for the private half.
+  const { publicKey, privateKey } = generateKeyPairSync("ed25519");
+  const privateJwk = privateKey.export({ format: "jwk" });
+  const publicJwk = publicKey.export({ format: "jwk" });
 
   // Annotate per RFC 7517: alg, use, kid live in the JWK itself so the
   // verifier can pick by kid + algorithm without external metadata.
@@ -63,7 +62,7 @@ async function main(): Promise<void> {
   console.log(`  cd worker`);
   console.log(`  npx wrangler secret put RENDER_RECEIPT_SIGNING_JWK < ${privPath}`);
   console.log(`  printf '%s' '${kid}' | npx wrangler secret put RENDER_RECEIPT_SIGNING_KID`);
-  console.log(`  # Deploy with the public JWKS inline (or set via CF dashboard):`);
+  console.log(`  # Put the public JWKS in wrangler.toml [vars], or deploy with it inline:`);
   console.log(`  npx wrangler deploy --var "RENDER_RECEIPT_PUBLIC_JWKS:$(cat ${pubPath})"`);
   console.log();
   console.log("AFTER the secret upload succeeds — wipe the private-key tempfile:");

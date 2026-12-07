@@ -1,9 +1,10 @@
 // SUM render-receipt verifier (Phase E.1 v0.9.B).
 //
-// Implements the six-step verifier algorithm from
-// docs/RENDER_RECEIPT_FORMAT.md §2.1, plus the two forward-compat
-// levers from §1.4 (schema check, RFC 7515 §4.1.11 crit-extension
-// fail-closed). Uses the vendored ESM bundle at
+// Implements the verifier algorithm from
+// docs/RENDER_RECEIPT_FORMAT.md §2.1, plus the unknown-schema check
+// (docs/RECEIPT_FAMILY_SPEC.md §2) and the forward-compat rules of
+// §1.4 (RFC 7515 §4.1.11 crit-extension fail-closed, and no
+// unregistered protected-header member). Uses the vendored ESM bundle at
 // vendor/sum-verify-deps.js — no CDN, no network at page load.
 //
 // Same module is consumed by:
@@ -60,6 +61,36 @@ function checkPayloadShape(payload) {
 // doesn't understand. b64=false is the unencoded-payload semantics
 // from RFC 7797 — the only critical extension v1 receipts use.
 export const KNOWN_CRIT_EXTENSIONS = new Set(["b64"]);
+
+// The protected-header rule, the same in jose_envelope.py: size limits (the
+// libraries' own limits differ, joserfc's by version and jose has none), no
+// member but alg and the registered JWS header names, the type joserfc
+// requires of each registered JWS header name (RFC 7515 section
+// 4.1, plus b64 from RFC 7797; alg is checked against the algorithm registry
+// instead), and a strict UTF-8 decoder that keeps a BOM (ignoreBOM) so
+// JSON.parse refuses it, as Python's decode and json.loads do. The default
+// decoder dropped a BOM and turned invalid bytes into U+FFFD.
+export const MAX_PROTECTED_HEADER_B64_CHARS = 512;
+export const MAX_PAYLOAD_JCS_BYTES = 128000;
+const isString = (v) => typeof v === "string";
+const isHttpUrl = (v) => isString(v) && (v.startsWith("http://") || v.startsWith("https://"));
+const isStringArray = (v) => Array.isArray(v) && v.every(isString);
+const REGISTERED_HEADER_TYPES = [
+  ["jku", isHttpUrl, "an http or https URL string"],
+  ["jwk", (v) => v !== null && typeof v === "object" && !Array.isArray(v), "an object"],
+  ["kid", isString, "a string"],
+  ["x5u", isHttpUrl, "an http or https URL string"],
+  ["x5c", isStringArray, "an array of strings"],
+  ["x5t", isString, "a string"],
+  ["x5t#S256", isString, "a string"],
+  ["typ", isString, "a string"],
+  ["cty", isString, "a string"],
+  ["crit", isStringArray, "an array of strings"],
+  ["b64", (v) => typeof v === "boolean", "a boolean"],
+];
+// The only names a protected header may carry: alg plus the names above.
+const HEADER_NAMES = new Set(["alg", ...REGISTERED_HEADER_TYPES.map(([name]) => name)]);
+const STRICT_UTF8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 
 // Error classes (runtime-neutral; mirrored by the v0.9.C Python
 // verifier). See fixtures/render_receipts/README.md.
@@ -128,6 +159,29 @@ function isCanonicalB64urlSegment(s) {
   return B64URL_ALPHABET.indexOf(s[s.length - 1]) % (1 << spareBits) === 0;
 }
 
+// Why this JWK may not verify an EdDSA signature, or null if it may. The same
+// rule as _jwk_member_error in the Python verifier, applied before import so
+// both runtimes reject the same keys with the same class: WebCrypto refused a
+// private key, key_ops without "verify" and use other than "sig", while
+// joserfc accepted a private key and refused some of the others (key_ops
+// without "verify", use "enc", another alg) only at verify time.
+// alg may be "EdDSA" or its RFC 9864 name "Ed25519", which WebCrypto writes
+// when it exports an Ed25519 key; the protected header must still name EdDSA.
+function jwkMemberError(jwk) {
+  const has = (k) => Object.prototype.hasOwnProperty.call(jwk, k);
+  if (has("d")) return "carries the private key member d; a verification key set holds public keys only";
+  if (has("key_ops")) {
+    const ops = jwk.key_ops;
+    if (!Array.isArray(ops) || !ops.every((o) => typeof o === "string") ||
+        new Set(ops).size !== ops.length || !ops.includes("verify")) {
+      return 'key_ops must be an array of distinct strings that includes "verify"';
+    }
+  }
+  if (has("use") && jwk.use !== "sig") return 'use must be "sig"';
+  if (has("alg") && jwk.alg !== "EdDSA" && jwk.alg !== "Ed25519") return 'alg must be "EdDSA" or "Ed25519"';
+  return null;
+}
+
 async function importEd25519Jwk(jwk) {
   // EdDSA / Ed25519 (OKP) JWK import via SubtleCrypto. Supported in
   // Node ≥20, Chrome 113+, Firefox 129+, Safari 17+. Older
@@ -147,9 +201,15 @@ async function importEd25519Jwk(jwk) {
       "JWK x is not the canonical base64url of a 32-byte Ed25519 public key",
     );
   }
+  const memberError = jwkMemberError(jwk);
+  if (memberError !== null) {
+    throw new VerifyError(ERROR_CLASSES.MALFORMED_JWKS, `JWK ${memberError}`);
+  }
+  // Import the public key from x alone, so no implementation can build it
+  // from another member; the key that verifies is the x a pin names.
   return crypto.subtle.importKey(
     "jwk",
-    jwk,
+    { kty: "OKP", crv: "Ed25519", x: jwk.x },
     { name: "Ed25519" },
     false,
     ["verify"],
@@ -157,7 +217,9 @@ async function importEd25519Jwk(jwk) {
 }
 
 const REVOKED_KIDS_SCHEMA = "sum.revoked_kids.v1";
-// RFC 3339 instant, seconds required, fraction truncated to milliseconds.
+// The receipt timestamp form (RENDER_RECEIPT_FORMAT.md §6.1), a strict profile
+// of RFC 3339: uppercase T and Z, seconds required (00 to 59), an optional
+// fraction of 1 to 9 digits truncated to milliseconds, Z or +-HH:MM.
 // Shared line for line with _instant_ms in the Python verifier.
 const INSTANT = /^([0-9]{4})-([0-9]{2})-([0-9]{2})T([0-9]{2}):([0-9]{2}):([0-9]{2})(?:\.([0-9]{1,9}))?(Z|([+-])([0-9]{2}):([0-9]{2}))$/;
 
@@ -170,7 +232,7 @@ function daysFromCivil(y, m, d) {
   return era * 146097 + doe - 719468;
 }
 
-// Epoch milliseconds for an RFC 3339 instant, or null if malformed.
+// Epoch milliseconds for an instant in the receipt timestamp form, or null.
 export function parseInstantMs(value) {
   if (typeof value !== "string") return null;
   const m = INSTANT.exec(value);
@@ -236,7 +298,9 @@ function revocationEntries(revokedKids) {
 
 /**
  * Check the receipt's kid against a revocation list and reject with
- * REVOKED_KID when signed_at is at or after effective_revocation_at.
+ * REVOKED_KID when signed_at is at or after effective_revocation_at. Every
+ * entry for the kid is checked, so the earliest effective time decides and a
+ * malformed duplicate fails closed whatever the list order.
  * Mirrors sum_engine_internal.render_receipt.verifier._check_revoked_kid:
  * the same accepted input shapes, the same instant grammar and the same
  * millisecond arithmetic (cases: Tests/fixtures/revocation_instants.json).
@@ -279,9 +343,9 @@ function checkRevokedKid(receipt, revokedKids) {
           `receipt signed at ${signedAt} (>= effective time)`,
       );
     }
-    // signed_at < effective_at: legitimate historical receipt;
-    // continue verification.
-    return;
+    // signed_at < this entry's effective time. Keep checking: another entry
+    // for the same kid may be earlier or malformed, and stopping here made
+    // the verdict depend on the order of the list.
   }
 }
 
@@ -331,13 +395,13 @@ export async function verifyReceipt(receipt, jwks, revokedKids, opts) {
   }
 
   // ---- Step 0.5 (forward-compat: schema) ----
-  // Per RENDER_RECEIPT_FORMAT.md §1.4, a v1-aware verifier MUST
-  // reject receipts with an unknown schema identifier. This is
+  // Per RECEIPT_FAMILY_SPEC.md §2, a verifier fails closed on a
+  // receipt with an unknown schema identifier. This is
   // future-proofing for v2.
   if (receipt.schema !== SUPPORTED_SCHEMA) {
     throw new VerifyError(
       ERROR_CLASSES.SCHEMA_UNKNOWN,
-      `unsupported receipt schema: ${receipt.schema} ` +
+      `unsupported receipt schema: ${typeof receipt.schema === "string" ? receipt.schema : `(${typeof receipt.schema})`} ` +
         `(this verifier handles ${SUPPORTED_SCHEMA})`,
     );
   }
@@ -377,15 +441,40 @@ export async function verifyReceipt(receipt, jwks, revokedKids, opts) {
     );
   }
 
-  // ---- Step 2: JCS-canonicalize payload ----
-  const canonicalText = canonicalize(payload);
-  if (canonicalText === undefined || canonicalText === null) {
+  if (key.kty !== "OKP" || key.crv !== "Ed25519") {
+    // Checked here, at step 1, as in Python, so a key of another type is
+    // malformed_jwks whatever else is wrong with the receipt.
     throw new VerifyError(
-      ERROR_CLASSES.MALFORMED_RECEIPT,
-      "payload could not be JCS-canonicalized",
+      ERROR_CLASSES.MALFORMED_JWKS,
+      // A member that is not a string is named by its type: an object
+      // whose toString is not callable would throw while being printed.
+      `expected OKP/Ed25519 JWK for kid=${kid}, got kty=${typeof key.kty === "string" ? key.kty : `(${typeof key.kty})`} crv=${typeof key.crv === "string" ? key.crv : `(${typeof key.crv})`}`,
     );
   }
+
+  // ---- Step 2: JCS-canonicalize payload ----
+  // canonicalize throws a plain Error on a lone surrogate or a non-finite
+  // number (JSON.parse reads 1e999 as Infinity). Python rejects both as
+  // malformed_receipt, so name the class here too.
+  let canonicalText;
+  try {
+    canonicalText = canonicalize(payload);
+  } catch (e) {
+    throw new VerifyError(
+      ERROR_CLASSES.MALFORMED_RECEIPT,
+      `payload could not be JCS-canonicalized: ${e.message}`,
+    );
+  }
+  if (canonicalText === undefined || canonicalText === null) {
+    throw new VerifyError(ERROR_CLASSES.MALFORMED_RECEIPT, "payload could not be JCS-canonicalized");
+  }
   const canonicalBytes = new TextEncoder().encode(canonicalText);
+  if (canonicalBytes.length > MAX_PAYLOAD_JCS_BYTES) {
+    throw new VerifyError(
+      ERROR_CLASSES.MALFORMED_RECEIPT,
+      `payload is ${canonicalBytes.length} bytes after JCS canonicalization; the limit is ${MAX_PAYLOAD_JCS_BYTES}`,
+    );
+  }
 
   // ---- Step 3: split detached JWS ----
   const parts = jws.split(".");
@@ -415,8 +504,14 @@ export async function verifyReceipt(receipt, jwks, revokedKids, opts) {
   if (!isCanonicalB64urlSegment(proto)) {
     throw new VerifyError(ERROR_CLASSES.MALFORMED_JWS, "protected header is not canonical unpadded base64url");
   }
+  if (proto.length > MAX_PROTECTED_HEADER_B64_CHARS) {
+    throw new VerifyError(
+      ERROR_CLASSES.MALFORMED_JWS,
+      `protected header is ${proto.length} base64url characters; the limit is ${MAX_PROTECTED_HEADER_B64_CHARS}`,
+    );
+  }
   try {
-    const headerJson = new TextDecoder().decode(b64urlDecodeToBytes(proto));
+    const headerJson = STRICT_UTF8.decode(b64urlDecodeToBytes(proto));
     header = JSON.parse(headerJson);
   } catch (e) {
     throw new VerifyError(
@@ -442,7 +537,7 @@ export async function verifyReceipt(receipt, jwks, revokedKids, opts) {
       if (!KNOWN_CRIT_EXTENSIONS.has(ext)) {
         throw new VerifyError(
           ERROR_CLASSES.CRIT_UNKNOWN_EXTENSION,
-          `protected header crit contains unsupported extension: ${ext}`,
+          `protected header crit contains unsupported extension: ${typeof ext === "string" ? ext : `(${typeof ext})`}`,
         );
       }
     }
@@ -461,6 +556,40 @@ export async function verifyReceipt(receipt, jwks, revokedKids, opts) {
         `supported algorithm registry ` +
         `(${JSON.stringify([...SUPPORTED_SIGNATURE_ALGORITHMS])}); see ` +
         `docs/ALGORITHM_REGISTRY.md`,
+    );
+  }
+
+  // ---- Step 3.7: registered header members and their types ----
+  // A member outside the registered names is refused before the signature,
+  // as in Python (joserfc refused it there as signature_invalid).
+  for (const name of Object.keys(header)) {
+    if (!HEADER_NAMES.has(name)) {
+      throw new VerifyError(
+        ERROR_CLASSES.MALFORMED_JWS,
+        `protected header member ${JSON.stringify(name)} is not a registered JWS header name`,
+      );
+    }
+  }
+  for (const [name, hasType, wanted] of REGISTERED_HEADER_TYPES) {
+    if (Object.prototype.hasOwnProperty.call(header, name) && !hasType(header[name])) {
+      throw new VerifyError(ERROR_CLASSES.MALFORMED_JWS, `protected header ${name} must be ${wanted}`);
+    }
+  }
+
+  // ---- Step 3.8: unencoded-payload invariants, before the signature ----
+  // The same check as step 6, made before verifying, as in Python: jose builds
+  // the signing input from b64, and this verifier always passes the raw bytes,
+  // so another b64 value would otherwise surface as signature_invalid.
+  if (header.b64 !== false) {
+    throw new VerifyError(
+      ERROR_CLASSES.HEADER_INVARIANT_VIOLATED,
+      `expected b64=false (detached payload encoding), got b64=${JSON.stringify(header.b64)}`,
+    );
+  }
+  if (!Array.isArray(header.crit) || !header.crit.includes("b64")) {
+    throw new VerifyError(
+      ERROR_CLASSES.HEADER_INVARIANT_VIOLATED,
+      `expected crit array containing "b64", got ${JSON.stringify(header.crit)}`,
     );
   }
 
@@ -554,10 +683,13 @@ export async function verifyReceipt(receipt, jwks, revokedKids, opts) {
   };
 }
 
+// The replay window reads signed_at with the revocation grammar above, the
+// same one the Python verifier uses: Date.parse also accepted naive local
+// times, date-only and RFC 2822 strings, so the runtimes disagreed.
 function parseSignedAtRender(s) {
-  const ms = Date.parse(s);
-  if (Number.isNaN(ms)) {
-    throw new Error(`signed_at ${JSON.stringify(s)} not parseable as ISO-8601`);
+  const ms = parseInstantMs(s);
+  if (ms === null) {
+    throw new Error(`signed_at ${JSON.stringify(s)} is not in the receipt timestamp form (RENDER_RECEIPT_FORMAT.md §6.1)`);
   }
   return ms;
 }

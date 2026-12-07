@@ -184,6 +184,75 @@ class TestMintLossesMode:
         assert rc == 2
         assert "--scorer-name" in err.getvalue()
 
+    def test_stdout_verdict_carries_the_replayed_proxy_caveat(self, tmp_path):
+        """The stdout verdict has `sum verify-meaning`'s shape, and the MCP
+        mint tool's verdict carries the unsigned caveat; this one did not."""
+        from sum_verify._verdict import proxy_caveat
+
+        args = _mint_args(
+            tmp_path, losses=_write_losses(tmp_path, _GOOD_LOSSES), **_BYO
+        )
+        with _cap() as (out, err):
+            rc = cmd_mint_meaning(args)
+        assert rc == 0, err.getvalue()
+        assert json.loads(out.getvalue()).get("proxy_caveat") == proxy_caveat(True)
+
+    @pytest.mark.parametrize(
+        "alpha", ["1e10", "1152921504606.846976", "1.5", "-0.1", "inf", "nan"]
+    )
+    def test_alpha_target_outside_the_unit_interval_exits_2(self, tmp_path, alpha):
+        """--alpha-target was signed unchecked as round(alpha * 1e6): 1e10
+        gave alpha_target_micro = 10**16, 1152921504606.846976 gave 2**60, and
+        inf exited 1 with OverflowError. Nothing is written or generated."""
+        from sum_cli.main import main
+
+        argv = [
+            "mint-meaning", "--losses", _write_losses(tmp_path, _GOOD_LOSSES),
+            "--scorer-name", _BYO["scorer_name"],
+            "--loss-definition", _BYO["loss_definition"],
+            "--corpus-id", "c", "--transform", "t", f"--alpha-target={alpha}",
+            "--gen-key", str(tmp_path / "keys"),
+            "--out", str(tmp_path / "receipt.json"),
+        ]
+        with _cap() as (out, err):
+            rc = main(argv)
+        assert rc == 2 and out.getvalue() == ""
+        assert "alpha_target must be a number in [0, 1]" in err.getvalue()
+        assert not (tmp_path / "receipt.json").exists()
+        assert not (tmp_path / "keys").exists()
+
+
+class TestMintAlphaTargetPairMode:
+
+    @pytest.mark.parametrize("alpha", ["1.5", "inf", "nan"])
+    def test_out_of_range_alpha_is_refused_before_any_pair_is_scored(self, tmp_path, alpha):
+        """On main an out-of-range value was signed, or failed while being
+        quantised, only after every pair had been scored under the judge. The
+        CLI now refuses first: exit 2, the builder's message, no scorer
+        loaded, nothing written or generated."""
+        from sum_cli import main as cli
+
+        src, out_text = tmp_path / "a.txt", tmp_path / "b.txt"
+        src.write_text("Alice owns a cat.")
+        out_text.write_text("Alice has a cat.")
+        loaded = []
+        real = cli._load_meaning_scorer
+        cli._load_meaning_scorer = lambda *a, **k: loaded.append(a) or real(*a, **k)
+        try:
+            with _cap() as (out, err):
+                rc = cli.main([
+                    "mint-meaning", "--source", str(src), "--rendering", str(out_text),
+                    "--corpus-id", "c", "--transform", "t", f"--alpha-target={alpha}",
+                    "--gen-key", str(tmp_path / "keys"), "--out", str(tmp_path / "receipt.json"),
+                ])
+        finally:
+            cli._load_meaning_scorer = real
+        assert rc == 2 and out.getvalue() == ""
+        assert "alpha_target must be a number in [0, 1]" in err.getvalue()
+        assert loaded == []
+        assert not (tmp_path / "receipt.json").exists()
+        assert not (tmp_path / "keys").exists()
+
 
 class TestMintMalformedLosses:
 
@@ -496,3 +565,58 @@ class TestMintChainNarration:
         signed = json.loads((tmp_path / "chain.json").read_text())["payload"]
         assert signed["budget_scope"].startswith("budget_micro is the sum of the per-hop")
         assert "budget_scope_note" not in verdict
+
+
+class TestSignerSizeRefusal:
+    """A kid that makes the protected header longer than the verifiers take
+    (512 base64url characters): the signer refuses it, the command exits 2,
+    and --gen-key writes no key first. Before, the refusal escaped as an
+    unclassed error (exit 1) after the key had been written."""
+
+    LONG_KID = "k" * 400
+
+    def test_mint_meaning_gen_key_writes_nothing_and_exits_2(self, tmp_path):
+        args = _mint_args(tmp_path, losses=_write_losses(tmp_path, _GOOD_LOSSES), kid=self.LONG_KID, **_BYO)
+        with _cap() as (_, err):
+            rc = cmd_mint_meaning(args)
+        assert rc == 2
+        assert "the limit is 512" in err.getvalue()
+        assert not (tmp_path / "keys").exists()
+        assert not (tmp_path / "receipt.json").exists()
+
+    def test_mint_meaning_existing_key_exits_2(self, tmp_path):
+        from cryptography.hazmat.primitives import serialization
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+        pem_path = tmp_path / "sk.pem"
+        pem_path.write_bytes(Ed25519PrivateKey.generate().private_bytes(
+            encoding=serialization.Encoding.PEM,
+            format=serialization.PrivateFormat.PKCS8,
+            encryption_algorithm=serialization.NoEncryption(),
+        ))
+        args = _mint_args(tmp_path, losses=_write_losses(tmp_path, _GOOD_LOSSES), ed25519_key=str(pem_path),
+                          gen_key=None, kid=self.LONG_KID, **_BYO)
+        with _cap() as (_, err):
+            rc = cmd_mint_meaning(args)
+        assert rc == 2
+        assert "the limit is 512" in err.getvalue()
+        assert not (tmp_path / "receipt.json").exists()
+
+    def test_mint_chain_gen_key_writes_nothing_and_exits_2(self, tmp_path):
+        from sum_cli.main import main
+
+        d = Path(__file__).resolve().parents[1] / "fixtures" / "chain_receipts_billsum"
+        with _cap() as (_, err):
+            rc = main([
+                "mint-chain",
+                "--hop", str(d / "hop1_summarize.golden.json"),
+                "--hop", str(d / "hop2_extractive.golden.json"),
+                "--hops-jwks", str(d / "jwks.json"),
+                "--gen-key", str(tmp_path / "keys"),
+                "--kid", self.LONG_KID,
+                "--out", str(tmp_path / "chain.json"),
+            ])
+        assert rc == 2
+        assert "the limit is 512" in err.getvalue()
+        assert not (tmp_path / "keys").exists()
+        assert not (tmp_path / "chain.json").exists()

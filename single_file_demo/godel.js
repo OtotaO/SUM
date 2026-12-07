@@ -3,8 +3,8 @@
  *
  * Thin wrapper over ``standalone_verifier/math.js``. Exposes the API
  * shape SUM's Node-side consumers want (axiomKey, encodeChunkState,
- * mintPrime alias) plus the browser-specific async variant of
- * derivePrime that uses WebCrypto when available.
+ * mintPrime alias) plus an async variant of derivePrime that uses
+ * WebCrypto when available.
  *
  * Contract locked by scripts/verify_godel_cross_runtime.py: for every
  * axiom key SUM might emit, ``mintPrime(key)`` here produces the same
@@ -17,8 +17,8 @@
  * in math.js (derivePrimeV2, nextPrimeBPSW) for when it's promoted to
  * CURRENT_SCHEME; adding it to this surface is a one-line re-export.
  *
- * Zero dependencies. Pure ES2015+. Works in Node ≥ 14 (BigInt +
- * require('crypto')) and every browser with WebCrypto subtle + BigInt.
+ * Zero dependencies. Node (CommonJS; BigInt + require('crypto'));
+ * index.html does not load it.
  */
 'use strict';
 
@@ -33,10 +33,8 @@ const {
 } = require('../standalone_verifier/math');
 
 /**
- * Async WebCrypto variant of derivePrime. Use in browser environments
- * where Node's ``crypto.createHash`` is not present (math.js's sync
- * derivePrime requires Node). Returns the same BigInt as the sync path
- * on identical input — verified by the cross-runtime harness.
+ * Async WebCrypto variant of derivePrime. Returns the same BigInt as
+ * the sync path on identical input.
  */
 async function derivePrimeAsync(axiomKey) {
   const subtle = (globalThis.crypto && globalThis.crypto.subtle) || null;
@@ -71,7 +69,7 @@ function axiomKey(subject, predicate, object_) {
  * primes).
  *
  * Matches Python's ``GodelStateAlgebra.encode_chunk_state`` on the
- * sha256_64_v1 scheme — verified by the cross-runtime harness.
+ * sha256_64_v1 scheme.
  * Idempotent under duplicates (``lcm(p, p) == p``).
  *
  * @param {Array<[string,string,string]>} triples
@@ -95,7 +93,7 @@ module.exports = {
   // Re-exported primality.
   isPrime,
   nextPrime,
-  // Derivation — sync (Node) + async (browser WebCrypto).
+  // Derivation — sync + async (WebCrypto where present).
   derivePrime,
   derivePrimeAsync,
   derivePrimeV2,

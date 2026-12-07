@@ -1,61 +1,61 @@
 {
   "schema": "sum.self_attestation.v1",
-  "issued_at": "2026-11-25T22:14:44Z",
+  "issued_at": "2026-12-07T01:23:52Z",
   "doc_count": 6,
   "docs": [
     {
       "path": "README.md",
-      "source_uri": "sha256:855fdd649da9a5b4ab904ece75d52cc410454fe9f75a44172423c5a489342cb8",
+      "source_uri": "sha256:c79458ad6fefc818dba0756c2df76877944ebfd77b00156b2bb03cc3d89e2f8e",
       "input_format": "markdown",
       "converter": "passthrough",
-      "markdown_sha256": "855fdd649da9a5b4ab904ece75d52cc410454fe9f75a44172423c5a489342cb8",
+      "markdown_sha256": "c79458ad6fefc818dba0756c2df76877944ebfd77b00156b2bb03cc3d89e2f8e",
       "axiom_count": 53,
       "state_integer_digits": 996
     },
     {
       "path": "CHANGELOG.md",
-      "source_uri": "sha256:b6e23628979cd92a0a1649aa86c56edb4103281b5a411d4075404f32704520ce",
+      "source_uri": "sha256:9db75deadbfa387960739c869ce0fbb9da7ccd1c84e3274ec9f44fb0c4a52f73",
       "input_format": "markdown",
       "converter": "passthrough",
-      "markdown_sha256": "b6e23628979cd92a0a1649aa86c56edb4103281b5a411d4075404f32704520ce",
-      "axiom_count": 650,
-      "state_integer_digits": 12245
+      "markdown_sha256": "9db75deadbfa387960739c869ce0fbb9da7ccd1c84e3274ec9f44fb0c4a52f73",
+      "axiom_count": 701,
+      "state_integer_digits": 13207
     },
     {
       "path": "docs/PROOF_BOUNDARY.md",
-      "source_uri": "sha256:757b815a0ea73db152ea3d68096f72c9f761f323bf0fbc8fd6e9330ac6204aa6",
+      "source_uri": "sha256:b2a4f78ef2078ed6eff8893431cc75cb82a915f5e3656b8f075f51fec54f7cbb",
       "input_format": "markdown",
       "converter": "passthrough",
-      "markdown_sha256": "757b815a0ea73db152ea3d68096f72c9f761f323bf0fbc8fd6e9330ac6204aa6",
-      "axiom_count": 192,
-      "state_integer_digits": 3612
+      "markdown_sha256": "b2a4f78ef2078ed6eff8893431cc75cb82a915f5e3656b8f075f51fec54f7cbb",
+      "axiom_count": 190,
+      "state_integer_digits": 3575
     },
     {
       "path": "docs/FEATURE_CATALOG.md",
-      "source_uri": "sha256:7dbcdcd250f65d14498b4c7b1752d97eda96f2fabe012773c2ee89e2eb19f6c1",
+      "source_uri": "sha256:f90ece8dd06472faa1a01d762dee0378017966ef94c841e6765fb0e8382865c5",
       "input_format": "markdown",
       "converter": "passthrough",
-      "markdown_sha256": "7dbcdcd250f65d14498b4c7b1752d97eda96f2fabe012773c2ee89e2eb19f6c1",
-      "axiom_count": 147,
-      "state_integer_digits": 2774
+      "markdown_sha256": "f90ece8dd06472faa1a01d762dee0378017966ef94c841e6765fb0e8382865c5",
+      "axiom_count": 146,
+      "state_integer_digits": 2755
     },
     {
       "path": "docs/RENDER_RECEIPT_FORMAT.md",
-      "source_uri": "sha256:3b0487f1dd18382ad28011e00823cd0c905a7fc2a4ad73088d3444006d3dec85",
+      "source_uri": "sha256:ecfd3e6c0b90a6d0fdc8d25e74201b767a6d108ae4dbff9813eea6460d513f39",
       "input_format": "markdown",
       "converter": "passthrough",
-      "markdown_sha256": "3b0487f1dd18382ad28011e00823cd0c905a7fc2a4ad73088d3444006d3dec85",
-      "axiom_count": 64,
-      "state_integer_digits": 1205
+      "markdown_sha256": "ecfd3e6c0b90a6d0fdc8d25e74201b767a6d108ae4dbff9813eea6460d513f39",
+      "axiom_count": 70,
+      "state_integer_digits": 1318
     },
     {
       "path": "docs/TRANSFORM_RECEIPT_FORMAT.md",
-      "source_uri": "sha256:593060e11fa1edfee8dc9ef345302f4b2e30c7a86f423d71c49128c70b9d7085",
+      "source_uri": "sha256:d558ab6050fdf3ec33622bcd605b6b131cbcf9e0ea434d8870807fa92226d6aa",
       "input_format": "markdown",
       "converter": "passthrough",
-      "markdown_sha256": "593060e11fa1edfee8dc9ef345302f4b2e30c7a86f423d71c49128c70b9d7085",
-      "axiom_count": 40,
-      "state_integer_digits": 755
+      "markdown_sha256": "d558ab6050fdf3ec33622bcd605b6b131cbcf9e0ea434d8870807fa92226d6aa",
+      "axiom_count": 43,
+      "state_integer_digits": 810
     }
   ],
   "jsonl_path": "meta/self_attestation.jsonl",

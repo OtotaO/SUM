@@ -133,10 +133,13 @@ The verifier algorithm is identical to the render-receipt verifier from [`docs/R
 
 ```
 1. Parse manifest.kid. Look up the matching key in trust-root jwks.keys.
-   If no match → REJECT (unknown_kid).
+   If no match → REJECT (unknown_kid). The key MUST be an Ed25519 public
+   key (kty "OKP", crv "Ed25519"); otherwise → REJECT (malformed_jwks).
 
 2. Take manifest.payload (the object, not the string). JCS-canonicalise it
-   (RFC 8785). Encode to UTF-8 bytes. This is the detached payload.
+   (RFC 8785). Encode to UTF-8 bytes. This is the detached payload. The
+   bytes MUST number at most 128,000; otherwise → REJECT (malformed_receipt,
+   the class the trust-root verifier names MALFORMED_MANIFEST).
 
 3. Split manifest.jws on "." → [protected_b64, middle, signature_b64].
    The middle segment MUST be empty (detached payload encoding).
@@ -146,6 +149,18 @@ The verifier algorithm is identical to the render-receipt verifier from [`docs/R
    only, no "=", and the unused low bits of the last character zero
    (signature: 86 characters; x: 43). Otherwise → REJECT
    (malformed_jws, signature_invalid or malformed_jwks).
+   The key's other members follow one rule: no private member d;
+   key_ops, when present, an array of distinct strings that includes
+   "verify"; use, when present, "sig"; alg, when present, "EdDSA" or
+   "Ed25519". Otherwise → REJECT (malformed_jwks). Build the public key
+   from kty, crv and x alone.
+   Before verifying the signature, apply the render receipt's protected
+   header rule (RENDER_RECEIPT_FORMAT.md §2.1, step 3): at most 512
+   characters, UTF-8 without a BOM, a JSON object without NaN or
+   Infinity, no member outside alg and the registered names, the
+   registered names' types, b64 false and crit including "b64"
+   (malformed_jws, crit_unknown_extension, unsupported_alg or
+   header_invariant_violated).
 
 4. Construct the flattened JWS object:
    { protected: protected_b64, payload: <JCS bytes from step 2>, signature: signature_b64 }
@@ -187,7 +202,7 @@ The per-release URL is the durable form — it never changes once published. The
 
 The **trust-root JWKS** itself can either:
 - Live in a separate endpoint (`/.well-known/trust-root-jwks.json`) for clean separation; OR
-- Be included in the same `/.well-known/jwks.json` document under a different `kid` (with a `use` field distinguishing the keys' purpose).
+- Be included in the same `/.well-known/jwks.json` document under a different `kid`. The `kid` tells the keys apart; `use`, when present, stays `"sig"`, which verifiers require (step 3).
 
 Either is acceptable; the second is simpler operationally and is the recommended default unless an operator has a specific reason to separate.
 

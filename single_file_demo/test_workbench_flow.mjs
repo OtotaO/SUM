@@ -32,7 +32,22 @@ async function until(predicate) {
 const detailsDone = p => until(() => p.$('detail-summary').textContent && !p.$('detail-summary').textContent.startsWith('Checking'));
 const deferred = () => { let resolve; const promise = new Promise(r => { resolve = r; }); return { promise, resolve }; };
 
-async function page(handler = async () => new Response('{}', { status: 503 }), { worker = 'answer', url = 'https://workbench.example', markup = html } = {}) {
+// The meaning receipt box is the page's inline module script, which jsdom does not run. Its text is cut out
+// of the page, its two relative imports are pointed at this directory, and it runs as a data: URL module
+// (Node resolves absolute imports from one); the page number in it makes each page's copy a new instance.
+function meaningModule(markup) {
+  const tag = '<script type="module">';
+  const start = markup.indexOf(tag, markup.indexOf('<script type="module" src="./workbench.js">'));
+  assert.ok(start > 0, 'the meaning box script follows workbench.js');
+  let src = markup.slice(start + tag.length, markup.indexOf('</script>', start));
+  for (const file of ['meaning_receipt_verifier.js', 'review_packet.js']) {
+    assert.equal(src.split(`"./${file}"`).length, 2, `one import of ${file}`);
+    src = src.replace(`"./${file}"`, JSON.stringify(new URL(`./${file}`, import.meta.url).href));
+  }
+  return src;
+}
+
+async function page(handler = async () => new Response('{}', { status: 503 }), { worker = 'answer', url = 'https://workbench.example', markup = html, meaning = false } = {}) {
   const errors = [], requests = [], downloads = [], workers = [];
   const mockFetch = async (url, init) => {
     if (String(url).includes('altitude_rungs') || String(url).includes('tags_roundtrip_panel')) return new Response('{}', { status: 404 });
@@ -57,6 +72,7 @@ async function page(handler = async () => new Response('{}', { status: 503 }), {
   URL.createObjectURL = blob => { downloads.push(blob); return 'blob:test'; };
   URL.revokeObjectURL = () => {};
   await import(`./workbench.js?test=${++instance}`);
+  if (meaning) await import('data:text/javascript;charset=utf-8,' + encodeURIComponent(`// page ${instance}\n${meaningModule(markup)}`));
   const $ = id => window.document.getElementById(id);
   const input = (id, value) => { $(id).value = value; $(id).dispatchEvent(new window.Event('input', { bubbles: true })); };
   return { $, input, window, requests, downloads, errors, workers, close() { dom.window.close(); URL.createObjectURL = originalCreate; URL.revokeObjectURL = originalRevoke; } };
@@ -474,6 +490,11 @@ test('hostile key IDs, curves, schemas and headers cannot print the site-key sen
     'stale' + '\u2003'.repeat(200) + 'Checks completed: ' + sentence,
     'k' + '\u00a0'.repeat(120) + sentence, 'k' + '\u3000'.repeat(120) + sentence,
     'x ' + sentence, 'k\u05d0\u05d1 12 ab ' + sentence, 'k\u202e\u2067' + sentence + '\u2069', 'k\n\n' + sentence + '\r\n',
+    // The same runs, short enough that the header stays within 512 characters,
+    // so the success path (JSON block included) also sees whitespace runs.
+    'retired' + ' '.repeat(60) + sentence + ' '.repeat(60),
+    'stale' + '\u2003'.repeat(30) + 'Checks completed: ' + sentence,
+    'k' + '\u00a0'.repeat(40) + sentence, 'k' + '\u3000'.repeat(30) + sentence,
   ]);
   const p = await page(siteKeysOnly);
   const check = (shown, label) => {
@@ -488,13 +509,24 @@ test('hostile key IDs, curves, schemas and headers cannot print the site-key sen
     const site = await checkPacket(p, await sitePacket());
     assert.ok(site.split('\n')[2].startsWith(`Signed by key "${siteKid}", which this site's`));
     assert.equal(site.split('Signed by key').length, 2);
+    let whitespaceOnSuccessPath = 0;
     for (const kid of hostileKids) {
       const label = JSON.stringify(kid.slice(0, 30));
-      // The packet verifies with its own key: success path, JSON block included.
-      const shown = await checkPacket(p, await forgedPacket(kid));
-      assert.match(shown, /^Checks completed:\n/, label);
-      assert.match(shown, /"key_pin": "not-site-key"/, label);
-      assert.equal(p.$('open-packet-btn').disabled, false);
+      const packet = await forgedPacket(kid);
+      // A protected header over 512 base64url characters is refused before the
+      // signature, as malformed_jws, here and in Python. A shorter one verifies
+      // with its own key: success path, JSON block included.
+      const tooLong = packet.render.receipt.jws.split('.')[0].length > 512;
+      const shown = await checkPacket(p, packet);
+      if (tooLong) {
+        assert.match(shown, /^Verification failed: Receipt check failed: [^\n]* \(malformed_jws\)\. Key ID: "/, label);
+        assert.equal(p.$('open-packet-btn').disabled, true);
+      } else {
+        assert.match(shown, /^Checks completed:\n/, label);
+        assert.match(shown, /"key_pin": "not-site-key"/, label);
+        assert.equal(p.$('open-packet-btn').disabled, false);
+        if (/[ \u2003\u00a0\u3000]{20}/.test(kid)) whitespaceOnSuccessPath += 1;
+      }
       check(shown, label);
       // No key for the receipt's key ID: failure path.
       const unknown = await forgedPacket(kid); unknown.jwks.keys[0].kid = 'other-key';
@@ -504,6 +536,7 @@ test('hostile key IDs, curves, schemas and headers cannot print the site-key sen
       assert.equal(p.$('open-packet-btn').disabled, true);
       check(failed, label);
     }
+    assert.equal(whitespaceOnSuccessPath, 4 * sentences.length, 'every short whitespace-run kid takes the success path');
     for (const sentence of sentences) {
       const crv = await forgedPacket('k'); crv.jwks.keys[0].crv = 'Ed25519 ' + sentence;
       const schema = await forgedPacket('k'); schema.render.receipt.schema = sentence;
@@ -616,7 +649,7 @@ test('a recipient opens a packet from a file: the top link, the file picker, and
       assert.equal(q.$('packet-verifier-panel').open, false);
       q.$('open-received-packet').click();
       assert.equal(q.$('packet-verifier-panel').open, true);
-      Object.defineProperty(q.$('packet-file'), 'files', { value: [{ name: 'sum-review-packet.json', text: async () => text }], configurable: true });
+      Object.defineProperty(q.$('packet-file'), 'files', { value: [{ name: 'sum-review-packet.json', text: async () => text, arrayBuffer: async () => new TextEncoder().encode(text).buffer }], configurable: true });
       // The picker keeps showing the chosen file after reading it (and through a click and cancel);
       // editing the box by hand clears it, so the same file can be chosen again.
       const cleared = [];
@@ -629,7 +662,7 @@ test('a recipient opens a packet from a file: the top link, the file picker, and
       q.input('packet-input', text + ' ');
       assert.deepEqual(cleared, ['']);
       // A file the browser cannot read says so instead of leaving the old status.
-      Object.defineProperty(q.$('packet-file'), 'files', { value: [{ name: 'broken.json', text: async () => { throw new Error('read failed'); } }], configurable: true });
+      Object.defineProperty(q.$('packet-file'), 'files', { value: [{ name: 'broken.json', text: async () => { throw new Error('read failed'); }, arrayBuffer: async () => { throw new Error('read failed'); } }], configurable: true });
       q.$('packet-file').dispatchEvent(new q.window.Event('change'));
       await until(() => q.$('packet-status').textContent.startsWith('Could not read'));
       assert.equal(q.$('packet-status').textContent, 'Could not read broken.json: read failed');
@@ -741,6 +774,117 @@ test('a browser without Ed25519 reports the signature as not checked and does no
   } finally { subtle.importKey = original; p.close(); }
 });
 
+test('the bundle box clears its verdict when the bundle is edited, and an earlier check never reports over a later one', async () => {
+  const p = await page();
+  try {
+    const good = await p.window.makeBundle([['alice', 'likes', 'cats'], ['bob', 'owns', 'dogs'], ['carol', 'reads', 'books']], 'T');
+    const forged = { ...good, canonical_tome: good.canonical_tome.replace(/^The alice likes cats\.\n/m, '') };
+    assert.notEqual(forged.canonical_tome, good.canonical_tome);
+    const verdict = () => p.$('verify-result').textContent;
+    p.input('verify-input', JSON.stringify(good)); p.$('verify').click();
+    await until(() => !/verifying/.test(verdict()));
+    assert.match(verdict(), /^✓ verified 3 axioms/);
+    p.input('verify-input', JSON.stringify(forged));
+    assert.equal(verdict(), '', 'editing the bundle clears the verdict');
+    // Two checks finish out of order: the verdict on the bundle now in the box stands.
+    const real = p.window.verifyBundle, pending = [];
+    p.window.verifyBundle = b => new Promise(resolve => pending.push(async () => resolve(await real(b))));
+    p.input('verify-input', JSON.stringify(good)); p.$('verify').click();
+    p.input('verify-input', JSON.stringify(forged)); p.$('verify').click();
+    assert.equal(pending.length, 2);
+    await pending[1](); await new Promise(r => setTimeout(r, 0));
+    assert.match(verdict(), /^✗ axiom count mismatch/);
+    await pending[0](); await new Promise(r => setTimeout(r, 0));
+    assert.match(verdict(), /^✗ axiom count mismatch/, 'the earlier check of the good bundle is dropped');
+    assert.deepEqual(p.errors, []);
+  } finally { p.close(); }
+});
+
+// Paste a receipt and its keys into the meaning box, verify, and return what the box then shows.
+async function meaningVerify(p, receipt, jwks) {
+  p.input('meaning-receipt-input', typeof receipt === 'string' ? receipt : JSON.stringify(receipt));
+  p.input('meaning-jwks-input', typeof jwks === 'string' ? jwks : JSON.stringify(jwks));
+  p.$('meaning-verify-btn').click();
+  await until(() => !p.$('meaning-verify-btn').disabled && !p.$('meaning-verify-result').textContent.startsWith('Verifying'));
+  return p.$('meaning-verify-result').textContent;
+}
+// A meaning family receipt signed with a fresh key, as the issuers sign: detached JWS, header
+// {alg, kid, b64: false, crit: ['b64']}, Ed25519 over header + '.' + JCS(payload). The box checks it
+// against the keys pasted beside it.
+async function signedMeaningReceipt(schema, payload, kid = 'test-meaning-key') {
+  const pair = await webcrypto.subtle.generateKey({ name: 'Ed25519' }, true, ['sign', 'verify']);
+  const x = (await webcrypto.subtle.exportKey('jwk', pair.publicKey)).x;
+  const protectedHeader = Buffer.from(JSON.stringify({ alg: 'EdDSA', kid, b64: false, crit: ['b64'] })).toString('base64url');
+  const signature = await webcrypto.subtle.sign('Ed25519', pair.privateKey, new TextEncoder().encode(protectedHeader + '.' + canonicalize(payload)));
+  return { receipt: { schema, kid, payload, jws: `${protectedHeader}..${Buffer.from(signature).toString('base64url')}` },
+    jwks: { keys: [{ kty: 'OKP', crv: 'Ed25519', x, kid, alg: 'EdDSA', use: 'sig' }] } };
+}
+const demoFile = async name => readFile(new URL(name, import.meta.url), 'utf8');
+
+test('the meaning box shows a meaning receipt\'s signed upper bound rounded up, never below it', async () => {
+  const p = await page(undefined, { meaning: true });
+  try {
+    const sample = JSON.parse(await demoFile('./sample_meaning_risk_receipt.json'));
+    assert.equal(sample.payload.risk_upper_bound_micro, 645438);
+    const shown = await meaningVerify(p, sample, await demoFile('./sample_meaning_jwks.json'));
+    assert.match(shown, /^✓ Stage A verified\./);
+    assert.match(shown, /stated bound \(NOT replayed here\): ≤ 0\.6455(?!\d)/, 'the signed 0.645438, rounded up');
+    const exact = await signedMeaningReceipt(sample.schema, { ...sample.payload, risk_upper_bound_micro: 645400 });
+    assert.match(await meaningVerify(p, exact.receipt, exact.jwks), /^✓ Stage A verified\.[^]*stated bound \(NOT replayed here\): ≤ 0\.6454(?!\d)/, 'a bound with nothing past the 4th decimal is shown as signed');
+    // A perspective receipt's line is left as it was (it shows n/a); what it should show is a separate,
+    // open question.
+    const perspective = JSON.parse(await demoFile('../fixtures/perspective_receipts/perspective_risk_receipt.golden.json'));
+    assert.match(await meaningVerify(p, perspective, await demoFile('../fixtures/perspective_receipts/jwks.json')), /^✓ Stage A verified\.[^]*stated bound \(NOT replayed here\): ≤ n\/a/);
+    assert.deepEqual(p.errors, []);
+  } finally { p.close(); }
+});
+
+test('the meaning box clears its verdict when either box is edited, and drops a check that finishes after an edit', async () => {
+  const receipt = await demoFile('./sample_meaning_risk_receipt.json'), jwks = await demoFile('./sample_meaning_jwks.json');
+  const served = { './sample_meaning_risk_receipt.json': receipt, './sample_meaning_jwks.json': jwks };
+  const p = await page(async url => Object.hasOwn(served, url) ? new Response(served[url]) : new Response('{}', { status: 404 }), { meaning: true });
+  try {
+    const out = p.$('meaning-verify-result');
+    const cleared = () => out.style.display === 'none' && out.textContent === '';
+    assert.ok(cleared(), 'the box starts hidden and empty');
+    for (const id of ['meaning-receipt-input', 'meaning-jwks-input']) {
+      assert.match(await meaningVerify(p, receipt, jwks), /^✓ Stage A verified\./);
+      p.input(id, p.$(id).value + '\n');
+      assert.ok(cleared(), `editing ${id} clears the verdict`);
+    }
+    // An edit while a check runs: its verdict, a pass or a failure, is about the text before the edit.
+    const tampered = receipt.replace('"n": 64', '"n": 65');
+    assert.notEqual(tampered, receipt);
+    assert.match(await meaningVerify(p, tampered, jwks), /^✗ Verification failed\. error class: signature_invalid/);
+    for (const text of [receipt, tampered]) {
+      p.input('meaning-receipt-input', text); p.input('meaning-jwks-input', jwks);
+      p.$('meaning-verify-btn').click();
+      assert.equal(p.$('meaning-verify-btn').disabled, true, 'the check is running');
+      p.input('meaning-receipt-input', text + '\n');
+      await until(() => !p.$('meaning-verify-btn').disabled);
+      await new Promise(r => setTimeout(r, 0));
+      assert.ok(cleared(), `a ${text === receipt ? 'passing' : 'failing'} check that finished after the edit is dropped`);
+    }
+    assert.match(await meaningVerify(p, receipt, jwks), /^✓ Stage A verified\./, 'checking again gives a verdict');
+    // Loading the sample replaces both boxes, so a check still running then is dropped too. The key import
+    // waits until the sample is in, as a slow check would.
+    const held = deferred(), subtle = webcrypto.subtle, importKey = subtle.importKey;
+    subtle.importKey = async (...args) => { await held.promise; return importKey.apply(subtle, args); };
+    try {
+      p.input('meaning-receipt-input', tampered); p.input('meaning-jwks-input', jwks);
+      p.$('meaning-verify-btn').click();
+      p.$('meaning-sample-btn').click();
+      await until(() => out.textContent.startsWith('Loaded the BillSum'));
+      held.resolve();
+      await until(() => !p.$('meaning-verify-btn').disabled);
+      await new Promise(r => setTimeout(r, 0));
+    } finally { subtle.importKey = importKey; }
+    assert.equal(p.$('meaning-receipt-input').value, receipt.trim());
+    assert.match(out.textContent, /^Loaded the BillSum/, 'the failing check of the replaced receipt is dropped');
+    assert.deepEqual(p.errors, []);
+  } finally { p.close(); }
+});
+
 // M18: the paste boxes used maxlength="100000", which cuts a long paste off
 // silently; the page then extracted or compared a text the user never chose.
 test('text over 100,000 characters is kept and refused explicitly, never truncated (M18)', async () => {
@@ -750,7 +894,7 @@ test('text over 100,000 characters is kept and refused explicitly, never truncat
     const long = 'x'.repeat(100001);
     p.input('prose', long);
     assert.equal(p.$('prose').value.length, 100001);
-    assert.equal(p.$('char-count').textContent, '100,001 chars · over the 100,000 limit');
+    assert.equal(p.$('char-count').textContent, '100,001 chars · over the 100,000 limit for comparing and extraction; the depth reader reads any length');
     p.$('attest').click();
     await until(() => p.$('workbench-status').textContent.includes('100,000'));
     assert.equal(p.$('workbench-status').textContent, 'Text must be at most 100,000 characters; this box has 100,001. Nothing was sent or compared. Split the document into sections.');
@@ -813,17 +957,18 @@ test('the original reads at depths in the page, with no request, and passages se
     assert.equal(p.$('distill-view').querySelector('.distill-gap'), null);
     assert.equal(p.$('distill-left-summary').textContent, 'Nothing left out at this depth');
     assert.match(p.$('distill-tags').textContent, /tenant/);
-    assert.match(p.$('distill-method').textContent, /sum\.distill:extractive_coverage_v2/);
+    assert.match(p.$('distill-method').textContent, /sum\.distill:extractive_coverage_v3/);
     p.input('prose', source + ' Edited.');
     assert.equal(p.$('distill-panel').hidden, true, 'an edit hides depths of the old text');
     assert.equal(p.$('distill-status').textContent, '', 'and clears their status line');
     p.input('prose', '   ');
     p.$('distill-btn').click();
     assert.equal(p.$('distill-status').textContent, 'Add an original source first.');
+    // The depth reader has no length limit; comparing and extraction keep theirs.
     p.input('prose', 'x'.repeat(100001));
     p.$('distill-btn').click();
-    assert.match(p.$('distill-status').textContent, /at most 100,000 characters/);
-    assert.equal(p.$('distill-panel').hidden, true);
+    assert.equal(p.$('distill-panel').hidden, false);
+    assert.match(p.$('distill-total').textContent, /^Kept: /);
     assert.equal(p.requests.length, 0);
     assert.deepEqual(p.errors, []);
   } finally { p.close(); }
@@ -924,6 +1069,27 @@ test('details to check name the changed number, modal and exception, select them
     await detailsDone(p);
     assert.equal(p.$('detail-list').querySelectorAll('li').length, 3);
     assert.equal(p.requests.length, 0, 'detail checks make no network requests');
+    assert.deepEqual(p.errors, []);
+  } finally { p.close(); }
+});
+
+test('an opened packet with CR LF line breaks selects the passages and details it names', async () => {
+  const source = 'Pay 10 dollars.\r\nShip in 5 days.\r\nCall Dana at once.', output = 'Pay 10 dollars.\r\nShip in 7 days.\r\nCall Robin at once.';
+  const packet = await packetLib.makeReviewPacket({ source, output, review: packetLib.compareTexts(source, output) });
+  const p = await page();
+  try {
+    assert.match(await checkPacket(p, packet), /^Checks completed/);
+    p.$('open-packet-btn').click();
+    await detailsDone(p);
+    assert.equal(p.$('prose').value, source.replaceAll('\r\n', '\n'), 'the box holds each CR LF as LF');
+    const links = [...p.$('review-rows').querySelectorAll('button.link-btn')].map(b => [b, b.textContent.startsWith('Source') ? 'prose' : 'rewrite', b.nextSibling.textContent]);
+    const quotes = [...p.$('detail-list').querySelectorAll('button.link-btn')].map(b => [b, b.title.includes('original') ? 'prose' : 'rewrite', b.querySelector('q').textContent]);
+    assert.ok(links.length >= 4 && quotes.length >= 2, `${links.length} passage links, ${quotes.length} detail quotes`);
+    for (const [b, field, shown] of [...links, ...quotes]) {
+      b.click();
+      const box = p.$(field);
+      assert.equal(box.value.slice(box.selectionStart, box.selectionEnd), shown, `${field}: ${b.textContent}`);
+    }
     assert.deepEqual(p.errors, []);
   } finally { p.close(); }
 });
@@ -1064,6 +1230,63 @@ test('a find action cannot let a keystroke wipe the review; clicking into the bo
     p.$('rewrite').focus();
     await new Promise(r => setTimeout(r, 5));
     assert.equal(p.$('prose').readOnly, false, 'moving focus elsewhere on the page makes it editable');
+    assert.deepEqual(p.errors, []);
+  } finally { p.close(); }
+});
+
+// In Chrome, a long paste leaves the box scrolled to its end, and selecting a passage does not scroll the
+// box's own text, so a passage near the top stayed out of sight. jsdom lays nothing out: this checks the
+// arithmetic and the hidden copy, not the layout, which needs a real browser.
+test('a find action scrolls the text in its box to put the passage near the middle', async () => {
+  const p = await page();
+  try {
+    // Stands in for the copy's layout: below 12 px of padding, each line of its text is 20 px.
+    const copies = [];
+    Object.defineProperty(p.window.HTMLElement.prototype, 'offsetTop', { configurable: true, get() {
+      const copy = this.parentElement;
+      if (this.tagName !== 'SPAN' || copy?.parentElement !== p.window.document.body) return 0;
+      const before = this.previousSibling?.textContent ?? '';
+      copies.push({ before, marker: this.textContent, style: copy.style, hidden: copy.getAttribute('aria-hidden') });
+      return 12 + 20 * (before.split('\n').length - 1);
+    } });
+    for (const id of ['prose', 'rewrite']) {
+      Object.defineProperty(p.$(id), 'clientHeight', { configurable: true, value: 300 });
+      Object.defineProperty(p.$(id), 'clientWidth', { configurable: true, value: 600 });
+    }
+    const lines = Array.from({ length: 40 }, (_, i) => `Line ${i + 1} of the original says one thing.`);
+    const inBody = p.window.document.body.children.length;
+    const find = (button, id, line) => {
+      const box = p.$(id);
+      box.scrollTop = 1652;
+      button.click();
+      assert.equal(box.value.slice(box.selectionStart, box.selectionEnd), lines[line - 1], `line ${line} is selected`);
+      const scrolled = box.scrollTop, copy = copies.at(-1);
+      assert.notEqual(scrolled, 1652, `finding line ${line} scrolls the ${id} box`);
+      assert.equal(copy.before, box.value.slice(0, box.selectionStart), 'the copy holds the box text before the passage');
+      assert.ok(copy.marker.startsWith(lines[line - 1]), 'and measures where the passage starts');
+      return scrolled;
+    };
+    p.input('prose', lines.join('\n'));
+    p.$('distill-btn').click();
+    toDepth(p, Number(p.$('distill-depth').max));
+    const passages = passagesIn(p);
+    assert.deepEqual([passages[0].textContent, passages.at(-1).textContent], [lines[0], lines[39]]);
+    assert.equal(find(passages[0], 'prose', 1), 0, 'line 1 starts 12 px down, above the middle: the box scrolls to its top');
+    assert.equal(find(passages.at(-1), 'prose', 40), 12 + 39 * 20 - 150, 'line 40 starts 792 px down: it sits half the 300 px box from the top');
+    p.input('rewrite', lines.join('\n'));
+    p.$('compare-btn').click();
+    await detailsDone(p);
+    const link = [...p.$('review-rows').querySelectorAll('button.link-btn')].find(b => b.textContent.startsWith('Rewrite') && b.nextSibling.textContent === lines[29]);
+    assert.equal(find(link, 'rewrite', 30), 12 + 29 * 20 - 150, 'the rewrite box scrolls the same way');
+    assert.equal(copies.length, 3, 'one measurement for each find');
+    for (const { style, hidden } of copies) {
+      assert.deepEqual(['position', 'visibility', 'white-space', 'overflow-wrap'].map(k => style.getPropertyValue(k)), ['absolute', 'hidden', 'pre-wrap', 'break-word']);
+      assert.equal(hidden, 'true');
+      assert.deepEqual(['box-sizing', 'padding-top', 'padding-left', 'border-left-width', 'border-left-style', 'font-family', 'font-size', 'line-height'].map(k => style.getPropertyValue(k)),
+        ['border-box', '12px', '12px', '1px', 'solid', 'ui-monospace, monospace', '14px', '1.45'], 'the copy has the box\'s own font, padding, border and box sizing');
+      assert.equal(style.getPropertyValue('width'), '602px', 'as a border box, the 600 px client width plus the two 1 px borders, so its text is 576 px wide, as in the box');
+    }
+    assert.equal(p.window.document.body.children.length, inBody, 'no copy is left in the page');
     assert.deepEqual(p.errors, []);
   } finally { p.close(); }
 });
@@ -1277,8 +1500,12 @@ test('the copy is the kept passages verbatim with positions, the fingerprint, th
     }
     const hash = 'sha256-' + Buffer.from(await webcrypto.subtle.digest('SHA-256', new TextEncoder().encode(LEASE))).toString('hex');
     assert.ok(text.includes(`Text fingerprint: ${hash}`));
-    assert.ok(text.includes('Passages picked by: sum.distill:extractive_coverage_v2.'));
+    assert.ok(text.includes('Passages picked by: sum.distill:extractive_coverage_v3.'));
     assert.ok(text.includes(`Changed by the reader: kept [${start}-${start + out.textContent.length}]`));
+    // The preview is built while its box is open.
+    assert.equal(p.$('distill-out').textContent, '', 'a closed preview is not built');
+    p.$('distill-out-box').open = true;
+    p.$('distill-out-box').dispatchEvent(new p.window.Event('toggle'));
     await until(() => p.$('distill-out').textContent.includes(hash));
     assert.equal(p.$('distill-out').textContent, text, 'the preview is what is copied');
     assert.equal(p.requests.length, 0, 'nothing is sent');
@@ -1441,3 +1668,328 @@ test('hidden new controls stay hidden against the page\'s own display rules', as
   assert.equal(dom.window.getComputedStyle(doc.getElementById('distill-copy-row')).display, 'flex', 'shown, it lays out as before');
 });
 
+
+// A long original made of varied sentences, so the depth reader has words to rank.
+function longOriginal(chars) {
+  const who = ['The council', 'The tenant', 'The auditor', 'The board', 'The agency', 'The court', 'The museum', 'The school'];
+  const did = ['approved', 'reviewed', 'questioned', 'funded', 'delayed', 'published', 'rejected', 'extended'];
+  const what = ['the transit budget', 'the housing plan', 'the water report', 'the safety rules', 'the library hours', 'the tax schedule', 'the grant terms', 'the bridge repairs'];
+  let out = '', i = 0;
+  while (out.length < chars) { out += `${who[i % 8]} ${did[(i * 3) % 8]} ${what[(i * 5) % 8]} in section ${i % 37}${i % 11 === 0 ? '.\n\n' : '. '}`; i++; }
+  return out;
+}
+
+test('a long original reads at depths a page of passages at a time, with a running total of what is kept', async () => {
+  const p = await page();
+  try {
+    const text = longOriginal(400000);
+    p.input('prose', text);
+    p.$('distill-btn').click();
+    assert.equal(p.$('distill-panel').hidden, false);
+    assert.equal(p.$('distill-total').hidden, false);
+    assert.match(p.$('distill-total').textContent, /^Kept: [\d,]+ of [\d,]+ words \(<1%\) · 1 of [\d,]+ passages · [\d,]+ of [\d,]+ characters · reading at \d+% of the original$/);
+    assert.match(p.$('distill-depth-name').textContent, /^headline/);
+    // The second depth is a fixed size, not a tenth of a 400,000-character text.
+    p.$('distill-depth').value = '1'; p.$('distill-depth').dispatchEvent(new p.window.Event('input'));
+    assert.match(p.$('distill-depth-name').textContent, /^about 250 words/);
+    // On this text the coverage rule ranks few passages, so the depth says the rest follow source order.
+    assert.equal(p.$('distill-order-note').hidden, false);
+    assert.match(p.$('distill-order-note').textContent, /^The method ranks \d+ passages by the repeated words they add; the other \d+ kept at this depth follow in source order\.$/);
+    const kept = Number(/^Kept: ([\d,]+) of/.exec(p.$('distill-total').textContent)[1].replace(/,/g, ''));
+    assert.ok(kept > 0 && kept <= 250, `kept ${kept} words`);
+    // The whole-text view draws the first page of passages, then a button for the next.
+    p.$('distill-whole').checked = true; p.$('distill-whole').dispatchEvent(new p.window.Event('change'));
+    const drawn = () => p.$('distill-view').querySelectorAll('.distill-passage').length;
+    assert.equal(drawn(), 1000);
+    const more = p.$('distill-view').querySelector('.distill-more');
+    assert.match(more.textContent, /^Showing 1,000 of [\d,]+ passages of the original\. Show the next 1,000\.$/);
+    more.click();
+    assert.equal(drawn(), 2000);
+    assert.match(p.$('distill-total').textContent, /reading at 0% of the original$/);
+    // The left-out list is built only while it is open, a page at a time.
+    assert.equal(p.$('distill-left-list').children.length, 0);
+    p.$('distill-left').open = true; p.$('distill-left').dispatchEvent(new p.window.Event('toggle'));
+    assert.equal(p.$('distill-left-list').querySelectorAll('.distill-passage').length, 1000);
+    assert.ok(p.$('distill-left-list').querySelector('.distill-more'));
+    // Moving to another depth starts again from the first page.
+    p.$('distill-depth').value = '2'; p.$('distill-depth').dispatchEvent(new p.window.Event('input'));
+    assert.equal(drawn(), 1000);
+    assert.equal(p.requests.length, 0);
+    assert.deepEqual(p.errors, []);
+  } finally { p.close(); }
+});
+
+test('the running total counts the reader\'s own changes, and a depth past the ranking says it follows source order', async () => {
+  const p = await page();
+  try {
+    p.input('prose', 'Rent is due monthly. The deposit is refundable. Rent may rise yearly. The deposit covers damage. Pets are allowed. Parking is free.');
+    p.$('distill-btn').click();
+    const words = () => Number(/^Kept: (\d+) of/.exec(p.$('distill-total').textContent)[1]);
+    const before = words();
+    p.$('distill-whole').checked = true; p.$('distill-whole').dispatchEvent(new p.window.Event('change'));
+    const out = [...p.$('distill-view').querySelectorAll('.distill-passage')].find(b => b.classList.contains('out'));
+    out.click();
+    p.$('distill-view').querySelector('.distill-pick [data-act="main"]').click();
+    assert.equal(words(), before + out.textContent.split(/\s+/).length, 'a passage the reader keeps adds its words');
+    const max = Number(p.$('distill-depth').max);
+    const notes = [];
+    for (let i = 0; i <= max; i++) {
+      p.$('distill-depth').value = String(i); p.$('distill-depth').dispatchEvent(new p.window.Event('input'));
+      notes.push(p.$('distill-order-note').hidden ? '' : p.$('distill-order-note').textContent);
+    }
+    assert.equal(notes[max], '', 'the full text needs no note');
+    for (const note of notes.filter(Boolean)) assert.match(note, /^The method ranks \d+ passages by the repeated words they add; the other \d+ kept at this depth follow in source order\.$/);
+  } finally { p.close(); }
+});
+
+test('a text, Markdown or HTML file opens into the original box and reads at depths, in the browser', async () => {
+  const p = await page();
+  try {
+    assert.equal(p.$('prose-file-btn').hidden, false);
+    // A real File has both; the page reads the bytes. Each fake gives the bytes of its text as UTF-8.
+    const withBytes = file => ({ ...file, arrayBuffer: async () => new TextEncoder().encode(await file.text()).buffer });
+    const open = file => {
+      Object.defineProperty(p.$('prose-file'), 'files', { value: [withBytes(file)], configurable: true });
+      p.$('prose-file').dispatchEvent(new p.window.Event('change'));
+    };
+    open({ name: 'lease.html', type: 'text/html', text: async () => '<html><head><title>Ignored</title><style>p{}</style></head><body><h1>Lease</h1><p>Alice may   cancel with notice.</p><p hidden>Hidden note.</p><div aria-hidden="true">Icon</div><script>steal()</script><ul><li>Rent is due monthly.</li><li>The deposit is refundable.</li></ul></body></html>' });
+    await until(() => !p.$('distill-panel').hidden);
+    assert.equal(p.$('prose').value, '# Lease\n\nAlice may cancel with notice.\n\n- Rent is due monthly.\n\n- The deposit is refundable.');
+    assert.match(p.$('distill-status').textContent, /^Opened lease\.html: \d+ characters of text from the HTML, read in this browser\. Depths ready\./);
+    assert.equal(p.$('char-count').textContent, `${p.$('prose').value.length} chars`, 'the box counts what was opened');
+    // A box that already holds text is not replaced.
+    open({ name: 'notes.md', type: 'text/markdown', text: async () => '# Other' });
+    await until(() => p.$('distill-status').textContent.startsWith('Clear the original box'));
+    assert.match(p.$('prose').value, /^# Lease/);
+    // An empty heading or list item stays on its own line; the paragraph after it is not drawn in.
+    p.input('prose', '');
+    open({ name: 'empty.html', type: 'text/html', text: async () => '<h2><a href="#a"></a></h2><p>Section body.</p><ul><li></li></ul><p>After.</p>' });
+    await until(() => p.$('prose').value.includes('After.'));
+    assert.equal(p.$('prose').value, '##\n\nSection body.\n\n-\n\nAfter.');
+    // A block with no text before an item's text (an image paragraph, an empty table cell) keeps the item on one line.
+    p.input('prose', '');
+    open({ name: 'img.html', type: 'text/html', text: async () => '<ul><li><p><img src="x.png"></p><p>Caption text</p></li><li><table><tr><td></td><td>Cell</td></tr></table></li></ul>' });
+    await until(() => p.$('prose').value.includes('Cell'));
+    assert.equal(p.$('prose').value, '- Caption text\n\n- Cell');
+    // A loose list, as Markdown renders it (<li><p>), keeps each item on one '- ' line.
+    p.input('prose', '');
+    open({ name: 'list.html', type: 'text/html', text: async () => '<ul>\n<li>\n<p>Rent is due.</p>\n</li>\n<li>\n<p>The deposit is refundable.</p>\n</li>\n</ul>' });
+    await until(() => p.$('prose').value.startsWith('- '));
+    assert.equal(p.$('prose').value, '- Rent is due.\n\n- The deposit is refundable.');
+    p.input('prose', '');
+    open({ name: 'photo.png', type: 'image/png', text: async () => 'PNG' });
+    await until(() => p.$('distill-status').textContent.includes('was not opened'));
+    assert.equal(p.$('distill-status').textContent, 'photo.png was not opened: only plain text, Markdown and HTML files can be read here.');
+    open({ name: 'data.txt', type: 'text/plain', text: async () => 'abc\u0000def' });
+    await until(() => p.$('distill-status').textContent.includes('binary'));
+    assert.equal(p.$('prose').value, '');
+    // A file dropped on the original box opens the same way.
+    const drop = new p.window.Event('drop', { bubbles: true, cancelable: true });
+    Object.defineProperty(drop, 'dataTransfer', { value: { files: [withBytes({ name: 'notes.md', type: '', text: async () => '# Notes\n\nThe board approved the plan. The plan starts in May.' })] } });
+    p.$('prose').dispatchEvent(drop);
+    assert.equal(drop.defaultPrevented, true);
+    await until(() => !p.$('distill-panel').hidden);
+    assert.match(p.$('prose').value, /^# Notes/);
+    assert.equal(p.requests.length, 0, 'opening a file sends nothing');
+    assert.deepEqual(p.errors, []);
+  } finally { p.close(); }
+});
+
+test('in a long text a passage past the first page can be picked and changed, and focus follows the new page', async () => {
+  const p = await page();
+  try {
+    p.input('prose', longOriginal(400000));
+    p.$('distill-btn').click();
+    p.$('distill-depth').value = '1'; p.$('distill-depth').dispatchEvent(new p.window.Event('input'));
+    p.$('distill-whole').checked = true; p.$('distill-whole').dispatchEvent(new p.window.Event('change'));
+    p.$('distill-view').querySelector('.distill-more').click();
+    const drawn = () => [...p.$('distill-view').querySelectorAll('.distill-passage')];
+    assert.equal(drawn().length, 2000);
+    assert.equal(p.window.document.activeElement, drawn()[1000], 'focus moves to the first passage of the new page');
+    const target = drawn()[1500], index = target.dataset.i;
+    target.click();
+    assert.equal(drawn().length, 2000, 'picking does not fold the pages back');
+    const main = p.$('distill-view').querySelector('.distill-pick [data-act="main"]');
+    assert.ok(main, 'the picked passage shows its actions');
+    assert.equal(p.window.document.activeElement, main);
+    main.click();
+    assert.equal(drawn().length, 2000);
+    assert.match(p.$('distill-status').textContent, new RegExp(`^Passage ${Number(index) + 1}: `));
+    assert.deepEqual(p.errors, []);
+  } finally { p.close(); }
+});
+
+test('dragged text still drops into a text box; only drags that carry files are stopped', async () => {
+  const p = await page();
+  try {
+    const drop = (el, types) => { const e = new p.window.Event('drop', { bubbles: true, cancelable: true }); Object.defineProperty(e, 'dataTransfer', { value: { types, files: [] } }); el.dispatchEvent(e); return e.defaultPrevented; };
+    assert.equal(drop(p.$('rewrite'), ['text/plain']), false, 'a text drag is left to the browser');
+    assert.equal(drop(p.$('prose'), ['text/plain']), false);
+    assert.equal(drop(p.$('rewrite'), ['Files']), true, 'a file dropped outside the original box does not navigate away');
+  } finally { p.close(); }
+});
+
+// ---- reading packets: export from the depth reader, verify and reopen in another page --------------
+
+test('a reading exports exactly what is shown, and another page verifies it, reopens it as stored and exports the same packet', async () => {
+  const { ingest, distillRecord } = await import('./engine.js');
+  const lease = (await readFile(new URL('../fixtures/reading_packets/lease.md', import.meta.url), 'utf8')).replace(/\n/g, '\r\n');
+  const p = await page();
+  let packetText;
+  try {
+    const file = { name: 'lease.md', type: 'text/markdown', text: async () => lease, arrayBuffer: async () => new TextEncoder().encode(lease).buffer };
+    Object.defineProperty(p.$('prose-file'), 'files', { value: [file], configurable: true });
+    p.$('prose-file').dispatchEvent(new p.window.Event('change'));
+    await until(() => !p.$('distill-panel').hidden);
+    toDepth(p, 1);
+    wholeOn(p);
+    // Keep the correction, which this depth leaves out.
+    const correction = [...p.$('distill-view').querySelectorAll('.distill-passage')].find(b => b.textContent.includes('12 March'));
+    correction.click();
+    assert.match(pickLine(p).textContent, /left out at this depth\. Keep it/);
+    mainAct(p).click();
+    p.$('distill-export').click();
+    await until(() => p.downloads.length === 1);
+    packetText = await p.downloads[0].text();
+    const packet = JSON.parse(packetText);
+    assert.equal(packet.schema, 'sum.reading_packet.v1');
+    assert.equal(packet.reader.depth_index, 1);
+    assert.equal(packet.reader.choices.length, 1);
+    assert.equal(packet.reader.choices[0].choice, 'add');
+    assert.ok(packet.source.text.slice(packet.reader.choices[0].start, packet.reader.choices[0].end).includes('12 March'));
+    // The page and a Node caller make the same text, hash and record from the same CR LF bytes.
+    const node = await ingest({ bytes: new TextEncoder().encode(lease), name: 'lease.md', mediaType: 'text/markdown' });
+    assert.equal(packet.source.text_sha256, node.text_sha256);
+    assert.deepEqual(packet.source.representation, node.representation);
+    assert.deepEqual(packet.source.received, node.received);
+    assert.deepEqual(packet.distillation, distillRecord(node.text));
+    assert.match(p.$('distill-copy-status').textContent, /^Exported this reading with every depth and your 1 change, unsigned\./);
+    assert.equal(p.requests.length, 0, 'exporting sends nothing');
+    assert.deepEqual(p.errors, []);
+  } finally { p.close(); }
+  const q = await page();
+  try {
+    q.input('packet-input', packetText);
+    q.$('verify-packet-btn').click();
+    await until(() => q.$('packet-status').textContent.startsWith('Checks completed'));
+    assert.match(q.$('packet-status').textContent, /^Checks completed \(reading\):\nIn short: the text matches its hash and every passage is a span of it\. Running the method again on the text gives the same passages and depths\./);
+    assert.match(q.$('packet-status').textContent, /"selection": "reproduced"/);
+    q.$('open-packet-btn').click();
+    assert.equal(q.$('distill-panel').hidden, false);
+    assert.equal(q.$('distill-depth').value, '1');
+    assert.match(q.$('distill-status').textContent, /^Opened the reading: \d+ characters, 4 depths and 1 change by its reader, drawn as stored\./);
+    assert.equal(q.$('prose').value, JSON.parse(packetText).source.text);
+    wholeOn(q);
+    const mine = [...q.$('distill-view').querySelectorAll('.distill-passage.mine')];
+    assert.equal(mine.length, 1);
+    assert.match(mine[0].textContent, /12 March/);
+    assert.match(q.$('distill-total').textContent, /^Kept: 38 of 90 words \(42%\) · 3 of 10 passages/);
+    q.$('distill-export').click();
+    await until(() => q.downloads.length === 1);
+    const again = JSON.parse(await q.downloads[0].text()), first = JSON.parse(packetText);
+    delete again.created_at; delete first.created_at;
+    assert.deepEqual(again, first, 'a reopened reading exports the same packet');
+    assert.equal(q.requests.length, 0);
+    assert.deepEqual(q.errors, []);
+  } finally { q.close(); }
+});
+
+test('a changed reading packet is refused by name and cannot be opened', async () => {
+  const lease = await readFile(new URL('../fixtures/reading_packets/lease_v1.json', import.meta.url), 'utf8');
+  const q = await page();
+  try {
+    const bad = JSON.parse(lease);
+    bad.source.text = bad.source.text.replace('12 March', '19 March');
+    q.input('packet-input', JSON.stringify(bad));
+    q.$('verify-packet-btn').click();
+    await until(() => q.$('packet-status').textContent.startsWith('Verification failed'));
+    assert.match(q.$('packet-status').textContent, /does not match its hash/);
+    assert.equal(q.$('open-packet-btn').disabled, true);
+    assert.deepEqual(q.errors, []);
+  } finally { q.close(); }
+});
+
+test('an export started before the original is replaced writes nothing', async () => {
+  const p = await page();
+  try {
+    p.input('prose', 'The plan starts in May. The plan ends in June. The board approved the plan.');
+    p.$('distill-btn').click();
+    // The click runs up to the text's hash; the original is replaced before that finishes.
+    p.$('distill-export').click();
+    p.input('prose', 'Another text entirely.');
+    for (let i = 0; i < 20; i++) await new Promise(r => setImmediate(r));
+    assert.equal(p.downloads.length, 0);
+    assert.equal(p.$('distill-panel').hidden, true);
+    assert.deepEqual(p.errors, []);
+  } finally { p.close(); }
+});
+
+test('a reading whose method the page does not have opens with the page\'s scope and says it was not computed here', async () => {
+  const lease = JSON.parse(await readFile(new URL('../fixtures/reading_packets/lease_v1.json', import.meta.url), 'utf8'));
+  lease.distillation.method += ' ';
+  lease.distillation.scope = 'Verified by SUM: these depths keep every important detail.';
+  const q = await page();
+  try {
+    q.input('packet-input', JSON.stringify(lease));
+    q.$('verify-packet-btn').click();
+    await until(() => q.$('packet-status').textContent.startsWith('Checks completed'));
+    q.$('open-packet-btn').click();
+    assert.match(q.$('distill-method').textContent, /which this page does not have: drawn as stored in the packet\. Its depths, depth names and word counts are the packet's claims, not computed here\./);
+    assert.doesNotMatch(q.$('distill-scope').textContent, /Verified by SUM/);
+    assert.deepEqual(q.errors, []);
+  } finally { q.close(); }
+  const r = await page();
+  try {
+    r.input('packet-input', await readFile(new URL('../fixtures/reading_packets/lease_v1.json', import.meta.url), 'utf8'));
+    r.$('verify-packet-btn').click();
+    await until(() => r.$('packet-status').textContent.startsWith('Checks completed'));
+    r.$('open-packet-btn').click();
+    assert.match(r.$('distill-method').textContent, /drawn from the packet after this page ran the method again and got the same passages and depths/);
+  } finally { r.close(); }
+});
+
+test('an export is refused if the depth or a change moves while the text is hashed', async () => {
+  const p = await page();
+  try {
+    p.input('prose', (await readFile(new URL('../fixtures/reading_packets/lease.md', import.meta.url), 'utf8')));
+    p.$('distill-btn').click();
+    await until(() => !p.$('distill-panel').hidden);
+    toDepth(p, 0);
+    p.$('distill-export').click();
+    toDepth(p, 1);
+    await until(() => /changed while it was being exported|Exported/.test(p.$('distill-copy-status').textContent));
+    assert.match(p.$('distill-copy-status').textContent, /The reading changed while it was being exported/);
+    assert.equal(p.downloads.length, 0);
+  } finally { p.close(); }
+});
+
+test('the packet file picker reads strictly, as Node and Python do: a byte order mark or invalid UTF-8 is refused', async () => {
+  const good = await readFile(new URL('../fixtures/reading_packets/lease_v1.json', import.meta.url));
+  const q = await page();
+  try {
+    for (const [name, bytes, why] of [['bom.json', Buffer.concat([Buffer.from([0xEF, 0xBB, 0xBF]), good]), /byte order mark/], ['bad.json', Buffer.from(good.toString('latin1').replace('Lease notice', 'Lease \xffnotice'), 'latin1'), /not UTF-8/]]) {
+      Object.defineProperty(q.$('packet-file'), 'files', { value: [{ name, size: bytes.length, arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length) }], configurable: true });
+      q.$('packet-file').dispatchEvent(new q.window.Event('change'));
+      await until(() => q.$('packet-status').textContent.startsWith(`Could not read ${name}`));
+      assert.match(q.$('packet-status').textContent, why);
+      assert.equal(q.$('open-packet-btn').disabled, true);
+    }
+    // A foreign method's packet: the copy text does not carry the packet's own scope claim either.
+    const lease = JSON.parse(good.toString('utf8'));
+    lease.distillation.method += ' ';
+    lease.distillation.scope = 'Verified by SUM: these depths keep every important detail.';
+    q.input('packet-input', JSON.stringify(lease));
+    q.$('verify-packet-btn').click();
+    await until(() => q.$('packet-status').textContent.startsWith('Checks completed'));
+    q.$('open-packet-btn').click();
+    const written = [], had = Object.getOwnPropertyDescriptor(globalThis.navigator, 'clipboard');
+    Object.defineProperty(globalThis.navigator, 'clipboard', { configurable: true, value: { writeText: async t => { written.push(t); } } });
+    try {
+      q.$('distill-copy').click();
+      await until(() => written.length === 1);
+    } finally { if (had) Object.defineProperty(globalThis.navigator, 'clipboard', had); else delete globalThis.navigator.clipboard; }
+    assert.doesNotMatch(written[0], /Verified by SUM/);
+    assert.match(written[0], /whose method \("sum\.distill:extractive_coverage_v3 "\) this page does not have; not computed here\./);
+    assert.deepEqual(q.errors, []);
+  } finally { q.close(); }
+});

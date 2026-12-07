@@ -1,13 +1,13 @@
 /**
  * RFC 8785 JSON Canonicalization Scheme (JCS) — JavaScript port.
  *
- * Byte-identical to ``internal/infrastructure/jcs.py``. The two
- * implementations are cross-verified in ``scripts/verify_cross_runtime.py``
- * against a fixture corpus: every input must produce the same UTF-8 bytes
- * from both runtimes. Any divergence is a correctness regression and is
- * gated in CI before merge.
+ * Port of ``sum_engine_internal/infrastructure/jcs.py``. The two
+ * implementations are cross-verified by hand with
+ * ``scripts/verify_jcs_byte_identity.py`` against a fixture corpus: every
+ * input must produce the same UTF-8 bytes from both runtimes. Any
+ * divergence is a correctness regression.
  *
- * Scope matches the Python side exactly:
+ * Scope (a subset of the Python side, which also canonicalizes floats):
  *   object (plain object, string keys)
  *   array
  *   string
@@ -46,10 +46,8 @@
  *   /                  NOT escaped (RFC 8785 diverges from 8259 here)
  *   everything else    passed through as UTF-8
  *
- * No dependencies. Pure ES2015+. Works in Node ≥ 14 and every modern
- * browser. Intended as the canonicalization substrate for the
- * single-file SUM demo artifact (paste-into-Claude) — provenance IDs
- * and any future signed bundle use it.
+ * No dependencies. Pure ES2015+, CommonJS, for Node ≥ 14; index.html
+ * carries its own inline port.
  */
 'use strict';
 

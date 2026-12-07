@@ -85,7 +85,8 @@ continuation state lives in the private memory that auto-loads each session, and
    was the first PyPI release (2026-04-22); `[0.2.0]` /`[0.2.1]`
    are hygiene fixes; `[0.3.0]` (2026-04-23) added the agentic
    introspection surface (`sum ledger`, `sum inspect`, `sum schema`).
-   Anything after that lives under `[Unreleased]`.
+   Versioned sections follow, up to the current release; `[Unreleased]`
+   holds what merged after it.
 2. **[`docs/PROOF_BOUNDARY.md`](docs/PROOF_BOUNDARY.md)** — proved-vs-
    measured discipline for every claim in the repo. Section 1.3.1 covers
    the cross-runtime Ed25519 trust triangle (Python ↔ Node ↔ Browser).
@@ -101,7 +102,7 @@ continuation state lives in the private memory that auto-loads each session, and
    renders the full list. Common ones: `make install`, `make test`,
    `make xruntime`, `make smoke`.
 5. **[`docs/NEXT_SESSION_PLAYBOOK.md`](docs/NEXT_SESSION_PLAYBOOK.md)**: the
-   current ordered repair, release and validation queue. Read its live contents;
+   standing plan from 2026-09-25, with per-item status lines. Read its live contents;
    historical priority numbers and phase labels are not current authorization
    gates. The operator's explicit direction and measured defects determine the
    current work.
@@ -138,8 +139,8 @@ continuation state lives in the private memory that auto-loads each session, and
    receipt does and does NOT prove), key rotation cadence, C2PA
    `digital_source_type` alignment. Source-of-truth for every
    receipt-related claim PR A or any future doc-pass writes.
-9. **[`CHANGELOG.md`](CHANGELOG.md) `[Unreleased]`** — the full
-   v0.4 → v0.9.A.2 arc since the last tagged release. v0.4 NLI audit
+9. **[`CHANGELOG.md`](CHANGELOG.md) `[0.4.0]`** — its Phase E.1
+   v0.4 to v0.8 subsections; v0.9.A to v0.9.A.2 have no entry of their own. v0.4 NLI audit
    verified the slider product claim; v0.5 Worker render path + slider
    UI; v0.6 long-doc scale verification (n=16); v0.7 prompt hardening
    eliminated catastrophic outliers; v0.8 four-layer defence against
@@ -154,7 +155,7 @@ continuation state lives in the private memory that auto-loads each session, and
     SUM-to-Knowledge-Sheaves mapping is charted concretely (§2.3 of
     that doc); v1/v2/v3 procedures specified; falsifiable predictions
     named; bounded claims set. Code exists under the `[research]` extra
-    (`sum_engine_internal/sheaf_laplacian*.py`, about 1,559 LOC, with
+    (`sum_engine_internal/research/sheaf_laplacian*.py`, about 1,559 LOC, with
     tests); it is research, not a cataloged feature. This is the first artifact that
     grounds SUM's primitives inside the peer-reviewed categorical-AI
     conversation; read it before adding new research-flavoured
@@ -172,7 +173,7 @@ meaning-loss frontier arc into the release behind the `[research]` extra; see
 `[research]`-flagged):** the
 meaning-loss frontier arc, now **matured into the closed arXiv Paper-1
 binding gate** (PRs #270–#298; full detail in the 2026-06-09 handover
-above). `sum.meaning_risk_receipt.v1` + `sum.perspective_risk_receipt.v1`
+at tag `archive-2026-09-02`). `sum.meaning_risk_receipt.v1` + `sum.perspective_risk_receipt.v1`
 (signed, replayable certificates over a *named meaning-loss proxy*;
 float-free integer-micro wire; mean confidence bound requiring independent calibration sampling via Hoeffding /
 Clopper–Pearson / **empirical-Bernstein**; group-conditional + Bonferroni
@@ -188,7 +189,7 @@ opus-100, licence unspecified)**
 at zero loss; both descriptive: fixed-prefix samples, not independent draws,
 so no 95% confidence reading applies) — both hardened by a 5-skeptic pre-publication audit. A
 **final-form Paper-1 draft** merged in PR #298. Then the **adoption arc**
-(PRs #300–#302, the live frontier — see handover §9): a 30-guest adoption
+(PRs #300–#302; see that handover's §9): a 30-guest adoption
 simulation found **the honesty IS the moat** (rigorous skeptics = warmest) and
 ranked the demand; shipped the `verify-meaning` on-ramp fix (#300, the bug 8
 guests hit on our own golden), `python -m sum_cli` (#301), and **`sum
@@ -228,13 +229,13 @@ so the browser demo's verification is not CI-tested.
 **Bench-hardening worktrail status** (per `docs/BENCH_HARDENING_FROM_QCVV.md`,
 recommended order T5 → T1 → T4 → T2 → T3):
 - T5 — negative-control corpus: **DONE** (`fixtures/bench_receipts/negative_control_2026-05-17.json`)
-- T1 — iterated round-trip: **CLOSED 2026-05-21** (PRs #248 + #250)
-- T4 — drift-composition audit: **CLOSED 2026-05-22** (PR #252, merged)
+- T1 — iterated round-trip: **CLOSED 2026-05-21** (PRs #248 + #250; interpretation corrected 2026-09-09, see the plan doc)
+- T4 — drift-composition audit: **CLOSED 2026-05-22** (PR #252, merged; descriptive analysis corrected 2026-09-09)
 - T2 — volumetric capability regions for slider bench: **OPEN** (needs `sum.slider_drift_bench.v1` receipts)
 - T3 — DKW worst-case bounds for render receipt trust scope: **OPEN** (needs `sum.slider_drift_bench.v1` receipts)
 
 **Internal research surfaces (NOT shipping, but present in repo):**
-- `api/quantum_router.py` + `quantum_main.py` — FastAPI surface with 26+ endpoints (`/state`, `/sync`, `/branch`, `/merge`, `/zk/prove`, `/zk/verify`, `/peers`, `/time-travel`, `/auth/token`, etc.). 1,684 LOC of working code, 58/58 tests pass via pytest default discovery (`Tests/test_phase13_zenith.py`, `test_phase14_ouroboros.py`, `test_phase15_abi.py`, `test_browser_extension.py`). NOT in PyPI wheel (`pyproject.toml:167` excludes `api*`); NOT in live Worker; NOT in dogfood quickstart. Banners at top of both files explain. **Promote to a shipping `[api]` extra only if a named buyer or grant deliverable explicitly references one of the endpoint clusters.** Demoted 2026-05-30 per operator decision following deeper-audit triage; of the substrate it composes, `GodelStateAlgebra` and `AkashicLedger` are reachable from the shipping `sum_cli` entry point; `OuroborosVerifier`, `DivisibilityWitness` (renamed from `ZKSemanticProver`; not zero-knowledge), and `EpistemicMeshNetwork` are reached only by `api/`, bench runners, and tests (import-graph walk, 2026-09-02).
+- `api/quantum_router.py` + `quantum_main.py` — FastAPI surface with 26+ endpoints (`/state`, `/sync`, `/branch`, `/merge`, `/zk/prove`, `/zk/verify`, `/peers`, `/time-travel`, `/auth/token`, etc.). 58/58 tests pass via pytest default discovery (`Tests/test_phase13_zenith.py`, `test_phase14_ouroboros.py`, `test_phase15_abi.py`, `test_browser_extension.py`). NOT in PyPI wheel (`pyproject.toml` excludes `api*`); NOT in live Worker; NOT in dogfood quickstart. Banners at top of both files explain. **Promote to a shipping `[api]` extra only if a named buyer or grant deliverable explicitly references one of the endpoint clusters.** Demoted 2026-05-30 per operator decision following deeper-audit triage; of the substrate it composes, `GodelStateAlgebra` and `AkashicLedger` are reachable from the shipping `sum_cli` entry point; `OuroborosVerifier`, `DivisibilityWitness` (renamed from `ZKSemanticProver`; not zero-knowledge), and `EpistemicMeshNetwork` are reached only by `api/`, bench runners, and tests (import-graph walk, 2026-09-02).
 
 If you're about to make a change and want to know what's already deferred,
 check the task list for items marked "deferred" (Wikidata QIDs SPARQL

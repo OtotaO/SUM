@@ -8,8 +8,10 @@ are the supported ``schema`` string and the surface-specific consumer
 of the verified payload. This module factors the shared core out so a
 schema-aware verifier is ~15 lines wrapping ``verify_jose_envelope``.
 
-Algorithm — exactly mirrors ``docs/RENDER_RECEIPT_FORMAT.md`` §2.1
-and ``docs/TRUST_ROOT_FORMAT.md`` §2.1:
+Algorithm — an outline of ``docs/RENDER_RECEIPT_FORMAT.md`` §2.1 and
+``docs/TRUST_ROOT_FORMAT.md`` §2.1, which give every check (the key type
+at step 1, the payload limit at step 2, the protected-header rule at
+step 3, which the code below labels Steps 3.5 to 3.8):
 
     Step 0    shape gate         — envelope is a dict; required fields present.
     Step 0.5  schema gate        — forward-compat: envelope.schema must equal
@@ -40,9 +42,10 @@ from __future__ import annotations
 
 import base64
 import json
+import re
+import time
 import warnings
 from dataclasses import dataclass
-from datetime import datetime, timezone
 from typing import Any
 
 from sum_engine_internal.infrastructure.jcs import canonicalize
@@ -61,6 +64,52 @@ DEFAULT_KNOWN_CRIT_EXTENSIONS: frozenset[str] = frozenset({"b64"})
 # missing/malformed headers. Adding an algorithm requires a spec
 # PR + cross-runtime K-matrix gate; this is not a config knob.
 SUPPORTED_SIGNATURE_ALGORITHMS: frozenset[str] = frozenset({"EdDSA"})
+
+# Size limits applied here, before joserfc, and in the three JS verifiers.
+# joserfc's own limits vary by version (1.8.0 refuses a detached payload over
+# 128,000 bytes and 1.6.8 does not), and the JS verifiers had none.
+MAX_PROTECTED_HEADER_B64_CHARS = 512
+MAX_PAYLOAD_JCS_BYTES = 128_000
+
+
+def _is_http_url(v: object) -> bool:
+    return isinstance(v, str) and v.startswith(("http://", "https://"))
+
+
+def _is_str_list(v: object) -> bool:
+    return isinstance(v, list) and all(isinstance(x, str) for x in v)
+
+
+# The registered JWS header names (RFC 7515 section 4.1, plus b64 from
+# RFC 7797) with the type joserfc requires of each. Python refused a wrong
+# type through joserfc, as signature_invalid, and the JS verifiers accepted
+# it; both now refuse it as malformed_jws before the signature check. alg is
+# checked against the algorithm registry instead.
+_REGISTERED_HEADER_TYPES: tuple[tuple[str, Any, str], ...] = (
+    ("jku", _is_http_url, "an http or https URL string"),
+    ("jwk", lambda v: isinstance(v, dict), "an object"),
+    ("kid", lambda v: isinstance(v, str), "a string"),
+    ("x5u", _is_http_url, "an http or https URL string"),
+    ("x5c", _is_str_list, "an array of strings"),
+    ("x5t", lambda v: isinstance(v, str), "a string"),
+    ("x5t#S256", lambda v: isinstance(v, str), "a string"),
+    ("typ", lambda v: isinstance(v, str), "a string"),
+    ("cty", lambda v: isinstance(v, str), "a string"),
+    ("crit", _is_str_list, "an array of strings"),
+    ("b64", lambda v: isinstance(v, bool), "a boolean"),
+)
+# The only names a protected header may carry: alg plus the names above (the
+# registered JWS names of RFC 7515 section 4.1, and b64 from RFC 7797). Every
+# SUM signer writes alg, kid, b64 and crit only.
+_HEADER_NAMES: frozenset[str] = frozenset(
+    ["alg"] + [name for name, _, _ in _REGISTERED_HEADER_TYPES]
+)
+
+
+def _refuse_json_constant(name: str) -> Any:
+    # json.loads reads NaN, Infinity and -Infinity, which are not JSON
+    # (RFC 8259) and which JSON.parse refuses.
+    raise ValueError(f"{name} is not a JSON value")
 
 
 class JoseEnvelopeErrorClass:
@@ -165,6 +214,33 @@ def _is_canonical_b64url_segment(s: object) -> bool:
         return False
     spare_bits = (0, 0, 4, 2)[len(s) % 4]
     return _B64URL_ALPHABET.index(s[-1]) % (1 << spare_bits) == 0
+
+
+def _jwk_member_error(jwk: dict) -> str | None:
+    """Why this JWK may not verify an EdDSA signature, or None if it may.
+
+    The same rule as jwkMemberError in the three JS verifiers, applied before
+    import so both runtimes reject the same keys with the same class.
+    WebCrypto refused a private key, key_ops without "verify" and use other
+    than "sig" at import, while joserfc accepted a private key and refused
+    some of the others (key_ops without "verify", use "enc", another alg)
+    only at verify time, as signature_invalid. alg may be
+    "EdDSA" or its RFC 9864 name "Ed25519", which WebCrypto writes when it
+    exports an Ed25519 key; the protected header must still name EdDSA.
+    """
+    if "d" in jwk:
+        return ("carries the private key member d; a verification key set "
+                "holds public keys only")
+    if "key_ops" in jwk:
+        ops = jwk["key_ops"]
+        if (not isinstance(ops, list) or not all(isinstance(o, str) for o in ops)
+                or len(set(ops)) != len(ops) or "verify" not in ops):
+            return 'key_ops must be an array of distinct strings that includes "verify"'
+    if "use" in jwk and jwk["use"] != "sig":
+        return 'use must be "sig"'
+    if "alg" in jwk and jwk["alg"] not in ("EdDSA", "Ed25519"):
+        return 'alg must be "EdDSA" or "Ed25519"'
+    return None
 
 
 def verify_jose_envelope(
@@ -300,6 +376,12 @@ def verify_jose_envelope(
             JoseEnvelopeErrorClass.MALFORMED_RECEIPT,
             f"payload could not be JCS-canonicalized: {e}",
         ) from e
+    if len(canonical_bytes) > MAX_PAYLOAD_JCS_BYTES:
+        raise JoseEnvelopeError(
+            JoseEnvelopeErrorClass.MALFORMED_RECEIPT,
+            f"payload is {len(canonical_bytes)} bytes after JCS "
+            f"canonicalization; the limit is {MAX_PAYLOAD_JCS_BYTES}",
+        )
 
     # ---- Step 3: split detached JWS ----
     parts = jws_str.split(".")
@@ -321,9 +403,18 @@ def verify_jose_envelope(
             JoseEnvelopeErrorClass.MALFORMED_JWS,
             "protected header is not canonical unpadded base64url",
         )
+    if len(proto) > MAX_PROTECTED_HEADER_B64_CHARS:
+        raise JoseEnvelopeError(
+            JoseEnvelopeErrorClass.MALFORMED_JWS,
+            f"protected header is {len(proto)} base64url characters; the "
+            f"limit is {MAX_PROTECTED_HEADER_B64_CHARS}",
+        )
     try:
         header_raw = _b64url_decode(proto)
-        header = json.loads(header_raw.decode("utf-8"))
+        # Strict UTF-8 (a BOM stays U+FEFF, which json.loads refuses), and no
+        # NaN or Infinity: the JS verifiers decode the same way.
+        header = json.loads(header_raw.decode("utf-8"),
+                            parse_constant=_refuse_json_constant)
     except Exception as e:  # noqa: BLE001
         raise JoseEnvelopeError(
             JoseEnvelopeErrorClass.MALFORMED_JWS,
@@ -376,6 +467,40 @@ def verify_jose_envelope(
             f"docs/ALGORITHM_REGISTRY.md",
         )
 
+    # ---- Step 3.7: registered header members and their types ----
+    # A member outside the registered names is refused here, before the
+    # signature: joserfc refused it inside verification (as
+    # signature_invalid) and the JS verifiers accepted it.
+    for name in header:
+        if name not in _HEADER_NAMES:
+            raise JoseEnvelopeError(
+                JoseEnvelopeErrorClass.MALFORMED_JWS,
+                f"protected header member {name!r} is not a registered "
+                f"JWS header name",
+            )
+    for name, has_type, wanted in _REGISTERED_HEADER_TYPES:
+        if name in header and not has_type(header[name]):
+            raise JoseEnvelopeError(
+                JoseEnvelopeErrorClass.MALFORMED_JWS,
+                f"protected header {name} must be {wanted}",
+            )
+
+    # ---- Step 3.8: unencoded-payload invariants, before the signature ----
+    # The same check as step 6, made before verifying so the class does not
+    # depend on how a library builds the signing input for another b64 value
+    # (joserfc follows b64, the JS verifiers always pass the raw bytes).
+    if header.get("b64") is not False:
+        raise JoseEnvelopeError(
+            JoseEnvelopeErrorClass.HEADER_INVARIANT_VIOLATED,
+            f"expected b64=False (detached payload encoding), "
+            f"got b64={header.get('b64')!r}",
+        )
+    if not isinstance(header.get("crit"), list) or "b64" not in header["crit"]:
+        raise JoseEnvelopeError(
+            JoseEnvelopeErrorClass.HEADER_INVARIANT_VIOLATED,
+            f'expected crit array containing "b64", got {header.get("crit")!r}',
+        )
+
     # ---- Step 4: import key ----
     if not _is_canonical_b64url(key_jwk.get("x") if isinstance(key_jwk, dict) else None, 32):
         raise JoseEnvelopeError(
@@ -383,8 +508,16 @@ def verify_jose_envelope(
             f"JWKS key for kid={kid}: x is not the canonical base64url of a "
             f"32-byte Ed25519 public key",
         )
+    member_error = _jwk_member_error(key_jwk)
+    if member_error is not None:
+        raise JoseEnvelopeError(
+            JoseEnvelopeErrorClass.MALFORMED_JWKS,
+            f"JWKS key for kid={kid} {member_error}",
+        )
     try:
-        key = OKPKey.import_key(key_jwk)
+        # Import the public key from x alone, so no library can build the key
+        # from another member; the key that verifies is the x a pin names.
+        key = OKPKey.import_key({"kty": "OKP", "crv": "Ed25519", "x": key_jwk["x"]})
     except Exception as e:  # noqa: BLE001
         raise JoseEnvelopeError(
             JoseEnvelopeErrorClass.MALFORMED_JWKS,
@@ -467,23 +600,51 @@ def verify_jose_envelope(
     )
 
 
-def _parse_signed_at(signed_at_str: str) -> datetime:
-    """Parse the receipt's ``signed_at`` ISO-8601 string into a
-    UTC-aware ``datetime``. Python 3.10's ``datetime.fromisoformat``
-    doesn't accept the trailing ``Z`` suffix that the receipt format
-    produces (3.11+ does), so normalise it first."""
-    normalised = signed_at_str
-    if normalised.endswith("Z"):
-        normalised = normalised[:-1] + "+00:00"
-    dt = datetime.fromisoformat(normalised)
-    if dt.tzinfo is None:
-        # ISO-8601 timestamps in the receipt format MUST carry a
-        # timezone. Treat naïve as malformed.
-        raise ValueError(
-            f"signed_at {signed_at_str!r} is timezone-naïve; "
-            f"receipt spec requires UTC with trailing Z"
-        )
-    return dt.astimezone(timezone.utc)
+# The receipt timestamp form (RENDER_RECEIPT_FORMAT.md §6.1), a strict profile
+# of RFC 3339: uppercase T and Z, seconds required (00 to 59), an optional
+# fraction of 1 to 9 digits truncated to milliseconds, Z or +-HH:MM.
+# Used by the replay window here and by revocation in render_receipt.
+# The grammar, range checks and arithmetic are shared line for line with
+# parseInstantMs in single_file_demo/receipt_verifier.js, so Python and the
+# browser give the same revocation verdict for every input (datetime
+# parsing differed across runtimes and Python versions, and could raise
+# OverflowError). Cases: Tests/fixtures/revocation_instants.json.
+_INSTANT = re.compile(
+    r"([0-9]{4})-([0-9]{2})-([0-9]{2})T([0-9]{2}):([0-9]{2}):([0-9]{2})"
+    r"(?:\.([0-9]{1,9}))?(Z|([+-])([0-9]{2}):([0-9]{2}))"
+)
+
+
+def _days_from_civil(y: int, m: int, d: int) -> int:
+    y -= 1 if m <= 2 else 0
+    era = (y if y >= 0 else y - 399) // 400
+    yoe = y - era * 400
+    doy = (153 * (m + (-3 if m > 2 else 9)) + 2) // 5 + d - 1
+    doe = yoe * 365 + yoe // 4 - yoe // 100 + doy
+    return era * 146097 + doe - 719468
+
+
+def _instant_ms(value: Any) -> int | None:
+    """Epoch milliseconds for an instant in the receipt timestamp form, or None."""
+    if not isinstance(value, str):
+        return None
+    m = _INSTANT.fullmatch(value)
+    if m is None:
+        return None
+    y, mo, d, h, mi, s = (int(m.group(i)) for i in range(1, 7))
+    ms = int((m.group(7) or "").ljust(3, "0")[:3])
+    leap = y % 4 == 0 and (y % 100 != 0 or y % 400 == 0)
+    days_in_month = (31, 29 if leap else 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31)
+    if not (1 <= mo <= 12 and 1 <= d <= days_in_month[mo - 1]
+            and h <= 23 and mi <= 59 and s <= 59):
+        return None
+    offset = 0
+    if m.group(8) != "Z":
+        oh, om = int(m.group(10)), int(m.group(11))
+        if oh > 23 or om > 59:
+            return None
+        offset = (oh * 60 + om) * (1 if m.group(9) == "+" else -1)
+    return (((_days_from_civil(y, mo, d) * 24 + h) * 60 + mi) * 60 + s) * 1000 + ms - offset * 60000
 
 
 def _enforce_signed_at_window(
@@ -503,17 +664,18 @@ def _enforce_signed_at_window(
             f"payload.signed_at is missing or non-string "
             f"({signed_at_str!r}); failing closed",
         )
-    try:
-        signed_at = _parse_signed_at(signed_at_str)
-    except (ValueError, TypeError, OverflowError) as e:
+    # The same instant grammar and integer millisecond arithmetic as
+    # parseInstantMs in the JS verifiers and the revocation check, so every
+    # Python version and Node give the same verdict on the same signed_at.
+    signed_ms = _instant_ms(signed_at_str)
+    if signed_ms is None:
         raise JoseEnvelopeError(
             JoseEnvelopeErrorClass.SIGNED_AT_OUT_OF_WINDOW,
             f"max_age_seconds={max_age_seconds} requested but "
-            f"payload.signed_at={signed_at_str!r} could not be "
-            f"parsed as ISO-8601 UTC: {e}",
-        ) from e
-    now = datetime.now(timezone.utc)
-    age_seconds = (now - signed_at).total_seconds()
+            f"payload.signed_at={signed_at_str!r} is not in the receipt "
+            f"timestamp form (RENDER_RECEIPT_FORMAT.md §6.1); failing closed",
+        )
+    age_seconds = (time.time_ns() // 1_000_000 - signed_ms) / 1000
     if age_seconds > max_age_seconds:
         raise JoseEnvelopeError(
             JoseEnvelopeErrorClass.SIGNED_AT_OUT_OF_WINDOW,
@@ -576,6 +738,12 @@ def sign_jose_envelope(
         )
 
     canonical_bytes = canonicalize(payload)
+    if len(canonical_bytes) > MAX_PAYLOAD_JCS_BYTES:
+        # The verifiers refuse it, so do not sign it.
+        raise ValueError(
+            f"payload is {len(canonical_bytes)} bytes after JCS "
+            f"canonicalization; the limit is {MAX_PAYLOAD_JCS_BYTES}"
+        )
 
     protected = {
         "alg": "EdDSA",
@@ -603,6 +771,13 @@ def sign_jose_envelope(
             protected, canonical_bytes, key, algorithms=["EdDSA"]
         )
     detached = detach_compact_content(compact)
+    header_chars = len(detached.split(".", 1)[0])
+    if header_chars > MAX_PROTECTED_HEADER_B64_CHARS:
+        # The verifiers refuse it (a long kid makes it so), so do not return it.
+        raise ValueError(
+            f"protected header is {header_chars} base64url characters; "
+            f"the limit is {MAX_PROTECTED_HEADER_B64_CHARS} (shorten the kid)"
+        )
 
     return {
         "kid": kid,

@@ -17,8 +17,8 @@ prints file names.
 
 ## The rule
 
-Proposed on 2026-11-22. **The operator's answer is pending.** The held-out run
-does not happen until the operator says yes to this rule or changes it.
+Proposed on 2026-11-22; the operator accepted it unchanged on 2026-12-06. The
+held-out run still waits for the operator's 8 marked texts.
 
 - 8 texts, split by the SHA-256 of each text file's bytes: the 4 lowest values
   are dev, the 4 highest are held out.

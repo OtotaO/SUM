@@ -12,7 +12,7 @@ The bar for this document: a consumer should be able to implement a working rece
 
 ## 1. Wire format
 
-Every successful `/api/render` response carries a `render_receipt` field with this shape:
+A successful `/api/render` response carries a `render_receipt` field with this shape when the operator has configured signing and signing succeeds (otherwise the render comes back without it):
 
 ```json
 {
@@ -59,7 +59,7 @@ The four top-level keys are siblings, not nested:
 | `tome_hash` | string | `sha256-<hex>` of the tome's UTF-8 bytes. Verifier rehashes the response's `tome` field and compares. |
 | `model` | string | The model that ACTUALLY served the call, taken from the LLM API response's reported `model` field — NOT the configured-default. May be a more specific snapshot id than the requested tag (e.g., Anthropic resolves `claude-haiku-4-5-20251001` → a dated snapshot). When the API doesn't echo a model, the value is `<requested>_inferred` so the inference itself is visible. For canonical-path renders (no LLM), the value is the literal string `canonical-deterministic-v0`. |
 | `provider` | string | One of the values enumerated in §1.2. |
-| `signed_at` | string | ISO-8601 UTC timestamp at issuance time. See §1.3 for cache-HIT durability semantics. |
+| `signed_at` | string | ISO-8601 UTC timestamp at issuance time. See §1.3 for cache-HIT durability semantics. Verifiers read it in the receipt timestamp form of §6.1 (see §6.2). |
 | `digital_source_type` | string | C2PA `digitalSourceType` per spec.c2pa.org v2.4 (values unchanged 2.2→2.4). See §7. |
 
 ### 1.2 Provider taxonomy
@@ -91,8 +91,9 @@ The v1 schema is stable. Future revisions:
 - MUST NOT remove or rename existing fields.
 - MUST bump the `schema` identifier to `sum.render_receipt.v2` (etc.) for breaking changes.
 - New protected-header fields that change verification semantics MUST land in the JWS `crit` array, forcing older verifiers to fail closed per RFC 7515 §4.1.11.
+- A v1 verifier rejects any protected-header member outside `alg` and the registered JWS header names (§2), so a receipt carrying a new header member fails to verify everywhere until verifiers that know the member are deployed.
 
-A v1-aware verifier will continue to verify v1 receipts forever. A v1-aware verifier that encounters a v2 receipt will succeed if the protected header's `crit` array is empty or contains only fields the verifier understands; otherwise it MUST fail closed.
+A v1-aware verifier will continue to verify v1 receipts forever.
 
 ---
 
@@ -108,9 +109,13 @@ The verifier needs three inputs:
 ```
 1. Parse receipt.kid. Look up the matching key in jwks.keys by kid.
    If no match → REJECT (unknown key id).
+   The key MUST be an Ed25519 public key (kty "OKP", crv "Ed25519");
+   otherwise → REJECT (malformed JWKS), whatever is wrong in a later step.
 
 2. Take receipt.payload (the object, not the string). JCS-canonicalise
    it (RFC 8785). Encode to UTF-8 bytes. This is the detached payload.
+   The bytes MUST number at most 128,000; otherwise → REJECT (malformed
+   receipt). SUM's Python signer, `sign_jose_envelope`, refuses a larger payload.
 
 3. Split receipt.jws on "." → [protected_b64, middle, signature_b64].
    The middle segment MUST be empty (detached payload encoding).
@@ -123,6 +128,26 @@ The verifier needs three inputs:
    a respelled or padded x, and a header the issuer signed in such a
    spelling verifies, so check before decoding; SUM's Python and JS
    verifiers both do.
+   Before verifying the signature, decode the protected header and
+   apply one rule, in this order, in Python and in the JS verifiers:
+   protected_b64 at most 512 characters, its bytes UTF-8 without a BOM,
+   and a JSON object (NaN and Infinity are not JSON) → else REJECT
+   (malformed JWS); every name in crit one the verifier supports (only
+   b64) → else REJECT (unknown crit extension); alg in the algorithm
+   registry → else REJECT (unsupported alg); no member outside alg and
+   the registered JWS header names listed next → else REJECT (malformed
+   JWS); each registered JWS header name that is present has its type (jku and x5u an http or https URL
+   string; jwk an object; kid, x5t, x5t#S256, typ and cty a string; x5c
+   and crit an array of strings; b64 a boolean) → else REJECT
+   (malformed JWS); b64 false and crit including "b64" → else REJECT
+   (header invariant).
+   The key's other members follow one rule in both runtimes: no private
+   member d; key_ops, when present, an array of distinct strings that
+   includes "verify"; use, when present, "sig"; alg, when present,
+   "EdDSA" or "Ed25519" (its RFC 9864 name, which WebCrypto writes on
+   export). Otherwise → REJECT (malformed JWKS). Build the public key
+   from kty, crv and x alone, so no library can build it from another
+   member.
 
 4. Construct the flattened JWS object:
    { protected: protected_b64, payload: <JCS bytes from step 2>, signature: signature_b64 }
@@ -154,8 +179,10 @@ async function verifyReceipt(receipt: any): Promise<boolean> {
   const canonicalBytes = new TextEncoder().encode(canonicalize(receipt.payload)!);
   const [protected_b64, middle, signature_b64] = receipt.jws.split(".");
   if (middle !== "") throw new Error("not a detached JWS");
-  // Step 3: also require canonical unpadded base64url for protected_b64,
-  // signature_b64 and the key's x (omitted here for brevity).
+  // Steps 2 and 3: also apply the payload limit and the protected-header
+  // rule (§2.1), and require canonical unpadded base64url for protected_b64,
+  // signature_b64 and the key's x, and the key member rule (omitted here
+  // for brevity).
   const result = await flattenedVerify(
     { protected: protected_b64, payload: canonicalBytes, signature: signature_b64 },
     JWKS
@@ -290,7 +317,7 @@ The receipt is also a privacy-preserving alternative to logging full responses: 
 
 Rotation is the standard JWKS pattern:
 
-1. Generate a new keypair with `npx tsx scripts/cert/gen_render_keypair.ts <new-kid>`.
+1. Generate a new keypair with `node scripts/cert/gen_render_keypair.ts <new-kid>` (from the repo root; Node 22.18 or later in the 22 line, or 23.6 or later).
 2. ADD the new public JWK to the existing JWKS — DO NOT replace. The JWKS now has two `keys[]` entries.
 3. Upload the new private JWK as the secret: `wrangler secret put RENDER_RECEIPT_SIGNING_JWK < /tmp/render_receipt_private.jwk`
 4. Update `RENDER_RECEIPT_SIGNING_KID` to the new kid.
@@ -325,15 +352,15 @@ The revocation surface lives at `/.well-known/revoked-kids.json`:
 | Field | Meaning |
 |---|---|
 | `kid` | The render-receipt kid being revoked. |
-| `effective_revocation_at` | RFC 3339 instant with seconds, uppercase `T` and a `Z` or `±HH:MM` offset, for example `2026-04-27T00:45:16Z` (a fraction is allowed and truncated to milliseconds). Verifiers treat any other form as malformed and fail closed, so a receipt under that kid is rejected. Receipts with `signed_at` **at or after** this moment MUST be rejected. Receipts with `signed_at` **before** this moment retain their original validity (they were signed legitimately, before the compromise window). |
+| `effective_revocation_at` | An instant in the receipt timestamp form: `YYYY-MM-DDTHH:MM:SS` with uppercase `T`, a real calendar date, seconds 00 to 59, an optional fraction of 1 to 9 digits (truncated to milliseconds), then `Z` or a `±HH:MM` offset, for example `2026-04-27T00:45:16Z`. This is a strict profile of RFC 3339, which also allows lowercase `t` and `z`, longer fractions and a leap second. Verifiers treat any other form as malformed and fail closed, so a receipt under that kid is rejected. Receipts with `signed_at` **at or after** this moment, for any entry under their kid, MUST be rejected. Receipts with `signed_at` **before** the effective time of every entry under their kid retain their original validity (they were signed legitimately, before the compromise window). |
 | `reason` | One of `compromise`, `superseded`, `policy`. Audit-trail honesty; consumers can branch policy on the reason but the verifier reject decision is reason-agnostic. |
 
 **Verifier behaviour.** A verifier given a revocation list:
 
-1. Looks up `receipt.kid` in `revoked[].kid`.
-2. If found, compares `receipt.payload.signed_at` against `effective_revocation_at`.
-3. If `signed_at >= effective_revocation_at` → reject with the `revoked_kid` error class (distinct from `signature_invalid` so the operator-side distinction between "tampered" and "issued under a now-revoked key" is visible at the consumer).
-4. Otherwise (signed_at < effective_revocation_at), continue verification normally.
+1. Collects every entry in `revoked[]` whose `kid` is `receipt.kid`. A kid may appear more than once, and the order of the list does not matter.
+2. For each of them, compares `receipt.payload.signed_at` against that entry's `effective_revocation_at`, both read with the instant grammar above. If either is not such an instant → reject with `revoked_kid` (fail closed).
+3. If `signed_at >= effective_revocation_at` for any of them → reject with the `revoked_kid` error class (distinct from `signature_invalid` so the operator-side distinction between "tampered" and "issued under a now-revoked key" is visible at the consumer). The earliest effective time therefore decides.
+4. Otherwise (signed_at earlier than every listed effective time), continue verification normally.
 
 **Verifier fetch cadence.** Same as JWKS: `Cache-Control: public, max-age=3600` (default 1 h). Verifiers SHOULD treat the revocation list as fail-open on fetch failure (network error, 5xx response) — a network glitch shouldn't reject otherwise-valid receipts. But for trust-critical contexts, callers can opt into fail-closed by passing an empty `{"revoked": []}` only when fetch succeeds.
 
@@ -381,7 +408,9 @@ When `max_age_seconds` is set, the verifier rejects with `signed_at_out_of_windo
 - `now − payload.signed_at > max_age_seconds` (stale), OR
 - `payload.signed_at − now > max_future_skew_seconds` (future-dated beyond skew)
 
-The error class is distinct from `signature_invalid` because the receipt is *cryptographically valid* — the caller has rejected it by policy. Operationally this matters for incident response: `signature_invalid` → tampering; `signed_at_out_of_window` → replay attempt or stale cache.
+`signed_at` is read with the instant grammar of `effective_revocation_at` (§6.1), with integer-millisecond arithmetic, in Python and in the JS verifiers. Any other form, including a timezone-less time, is rejected with `signed_at_out_of_window`, so the reading of `signed_at` does not depend on the Python version or the machine's time zone.
+
+The error class is distinct from `signature_invalid` because the receipt is *cryptographically valid* — the caller has rejected it by policy. Operationally this matters for incident response: `signature_invalid` → tampering; `signed_at_out_of_window` → replay attempt, stale cache, or a `signed_at` not in the receipt timestamp form.
 
 **Receiver-policy guidance** matches the transform-receipt contract; see [`TRANSFORM_RECEIPT_FORMAT.md`](TRANSFORM_RECEIPT_FORMAT.md) §6.2 for the per-use-case window table.
 
@@ -531,8 +560,9 @@ async function main() {
   const canonical = new TextEncoder().encode(canonicalize(r.payload)!);
   const [proto, middle, sig] = r.jws.split(".");
   if (middle !== "") throw new Error("not a detached JWS");
-  // Step 3: also require canonical unpadded base64url for proto, sig and
-  // the key's x (omitted here for brevity).
+  // Steps 2 and 3: also apply the payload limit and the protected-header
+  // rule (§2.1), and require canonical unpadded base64url for proto, sig
+  // and the key's x, and the key member rule (omitted here for brevity).
 
   const result = await flattenedVerify(
     { protected: proto, payload: canonical, signature: sig },
