@@ -49,9 +49,10 @@ FIXTURES: list[tuple[str, Any]] = [
     ("positive int",          42),
     ("negative int",          -7),
     # Integers on the wire stay within Number's safe range: SUM emits the
-    # Gödel state integer as a STRING and receipt micro-units are ≤ 1e6, so
-    # the >2^53 Python-int-exact / JS-Number-lossy divergence is never
-    # reachable. We test agreement at the exact safe boundary.
+    # Gödel state integer as a STRING, and the receipt verifiers and signer
+    # refuse a payload number above 2^53 - 1 in magnitude
+    # (jose_envelope.MAX_PAYLOAD_NUMBER_MAGNITUDE). We test agreement at the
+    # exact safe boundary.
     ("max safe integer",      2**53 - 1),
     # NOTE: floats are intentionally NOT tested here — this harness uses the
     # float-THROWING jcs_cli.js (the meaning/perspective family's float-free

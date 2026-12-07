@@ -22,6 +22,7 @@ import copy
 import json
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -703,6 +704,154 @@ def test_the_signer_refuses_a_header_the_verifiers_refuse():
         env["schema"] = "sum.test.v1"
         verify_jose_envelope(env, {"keys": [dict(pub["keys"][0], kid="k" * n)]}, supported_schema="sum.test.v1")
     assert any(v is None for v in lengths.values()) and any(v for v in lengths.values())
+
+
+# Numbers above 2^53 - 1 (Number.MAX_SAFE_INTEGER). Python canonicalized an
+# integer's exact digits and JS the number JSON.parse made of them (2^53 + 1 becomes
+# 2^53; 10^21 is written 1e+21), so a receipt signed over one runtime's bytes
+# verified there and failed its signature in the other, in both directions.
+# Both now refuse any payload number above the bound at step 2, as
+# malformed_receipt. After parsing, JS cannot tell 1e21 from
+# 1000000000000000000000, so the bound holds however the number is written.
+_NUMBER_TEXTS = {
+    "max-safe": ("9007199254740991", True),
+    "minus-max-safe": ("-9007199254740991", True),
+    "2^53": ("9007199254740992", False),
+    "2^53+1": ("9007199254740993", False),
+    "minus-2^53+1": ("-9007199254740993", False),
+    "10^21": ("1000000000000000000000", False),
+    "2^60": ("1152921504606846976", False),
+    "2^60-as-js-writes-it": ("1152921504606847000", False),
+    "1e21": ("1e21", False),
+    "1e300": ("1e300", False),
+    "nested": ('[1,{"deep":[9007199254740993]}]', False),
+}
+
+
+def _js_canonical_bytes(texts):
+    """The bytes the JS verifiers canonicalize: the vendored canonicalize over
+    JSON.parse of each text."""
+    deps = (REPO / "single_file_demo" / "vendor" / "sum-verify-deps.js").as_uri()
+    script = (f"import {{ canonicalize }} from {json.dumps(deps)};"
+              "import { createInterface } from 'node:readline';"
+              "for await (const l of createInterface({ input: process.stdin }))"
+              " if (l) console.log(JSON.stringify(canonicalize(JSON.parse(l))));")
+    res = subprocess.run([NODE, "--input-type=module", "-e", script], input="\n".join(texts) + "\n",
+                         capture_output=True, text=True, timeout=60)
+    assert res.returncode == 0, res.stderr[:300]
+    return [json.loads(ln).encode("utf-8") for ln in res.stdout.splitlines()]
+
+
+@pytest.mark.parametrize("family", ["render", "transform", "meaning"])
+def test_numbers_above_2_53_are_refused_by_both(family):
+    """Each number is signed twice, over Python's canonical bytes and over
+    JS's. Before the bound, one of the two verified in one runtime only."""
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+    from sum_engine_internal.infrastructure.jcs import canonicalize
+
+    env, jwks, schema, pyverify = _setup(family)
+    d = _SIGNING_KEYS[family]["d"]
+    sk = Ed25519PrivateKey.from_private_bytes(base64.urlsafe_b64decode(d + "=" * (-len(d) % 4)))
+    proto = env["jws"].split(".")[0]
+    base = json.dumps(env["payload"], separators=(",", ":"))
+    texts = [base[:-1] + ',"extra":' + num + "}" for num, _ in _NUMBER_TEXTS.values()]
+    rows, want = [], []
+    for (tag, (_, ok)), text, js_bytes in zip(_NUMBER_TEXTS.items(), texts, _js_canonical_bytes(texts)):
+        for signer, signed in (("python-bytes", canonicalize(json.loads(text))), ("js-bytes", js_bytes)):
+            sig = base64.urlsafe_b64encode(sk.sign(proto.encode("ascii") + b"." + signed)).decode().rstrip("=")
+            receipt = {"schema": schema, "kid": env["kid"], "payload": json.loads(text), "jws": f"{proto}..{sig}"}
+            rows.append((f"{tag}/{signer}", receipt, jwks))
+            want.append(("ACCEPT", None) if ok else ("REJECT", "malformed_receipt"))
+    py = [_py_verdict(pyverify, r, j) for _, r, j in rows]
+    node = _node_verdicts(family, rows, schema)
+    wrong = [(tag, pv, nv, w) for (tag, _, _), pv, nv, w in zip(rows, py, node, want) if not pv == nv == w]
+    assert not wrong, (family, wrong)
+
+
+def test_the_signer_refuses_a_number_the_verifiers_refuse():
+    from sum_engine_internal.infrastructure.jose_envelope import sign_jose_envelope
+
+    pr, _, kid = _keypair()
+    sign_jose_envelope({"n": 2**53 - 1, "m": -(2**53 - 1), "f": 0.5}, private_jwk=pr, kid=kid)
+    # 10**5000 is too long for repr; the message names its size instead.
+    for v in (2**53, -(2**53 + 1), 10**21, 1e21, [0, {"x": 2**60}], 10**5000):
+        with pytest.raises(ValueError, match=r"; the limit is 2\^53 - 1"):
+            sign_jose_envelope({"n": v}, private_jwk=pr, kid=kid)
+
+
+# JSON cannot express a cycle, but code can build one and pass it in. Each check
+# runs in a subprocess with a timeout, so a walk that loops fails the test
+# instead of hanging it.
+_VERIFY_CALL = {
+    "render": ("receipt_verifier.js", "m.verifyReceipt(r, jwks, null)"),
+    "transform": ("transform_receipt_verifier.js", "m.verifyTransformReceipt(r, jwks)"),
+    "meaning": ("meaning_receipt_verifier.js", "m.verifyMeaningEnvelope(r, jwks, m.MEANING_RISK_SCHEMA)"),
+}
+
+
+@pytest.mark.parametrize("family", ["render", "transform", "meaning"])
+def test_a_js_payload_that_contains_itself_is_refused_without_looping(family):
+    """The number walk visits an object once, so each JS verifier ends as it
+    did before the walk existed: the vendored canonicalize finds the cycle and
+    the verifier refuses with malformed_receipt. Both shapes: an object whose
+    only member is itself, and one that also holds the receipt's fields."""
+    env, jwks, _, _ = _setup(family)
+    module, call = _VERIFY_CALL[family]
+    script = f"""
+const m = await import({json.dumps((REPO / "single_file_demo" / module).as_uri())});
+const env = {json.dumps(env)};
+const jwks = {json.dumps(jwks)};
+const out = [];
+for (const p of [{{}}, {{ ...env.payload }}]) {{
+  p.self = p;
+  const r = {{ ...env, payload: p }};
+  try {{ await {call}; out.push("accepted"); }}
+  catch (e) {{ out.push(e instanceof m.VerifyError ? e.errorClass : "crash " + (e && e.name)); }}
+}}
+console.log(JSON.stringify(out));
+"""
+    res = subprocess.run([NODE, "--input-type=module", "-e", script],
+                         capture_output=True, text=True, timeout=30)
+    assert res.returncode == 0, res.stderr[-300:]
+    assert json.loads(res.stdout) == ["malformed_receipt", "malformed_receipt"], (family, res.stdout)
+
+
+def test_a_python_payload_that_contains_itself_ends_without_looping():
+    """The Python walk visits a container once, so sign_jose_envelope and
+    verify_jose_envelope end as they did before the walk existed, with an
+    exception from canonicalize (how deep a payload the JCS encoder takes is a
+    separate, older limit), instead of looping. A container reached twice
+    without a cycle is still searched: a large number inside it is found."""
+    code = """
+import json
+from joserfc.jwk import OKPKey
+from sum_engine_internal.infrastructure.jose_envelope import (
+    _number_beyond_magnitude, sign_jose_envelope, verify_jose_envelope)
+shared = {"x": 2**60}
+assert _number_beyond_magnitude({"a": shared, "b": [shared, shared]}) == 2**60
+k = OKPKey.generate_key("Ed25519")
+pr, pu = k.as_dict(private=True), k.as_dict(private=False)
+pr.update(kid="c"); pu.update(kid="c")
+env = dict(sign_jose_envelope({"a": 1}, private_jwk=pr, kid="c"), schema="sum.test.v1")
+out = []
+for p in ({}, {"a": 1}):
+    p["self"] = p
+    assert _number_beyond_magnitude(p) is None
+    for call in (lambda: sign_jose_envelope(p, private_jwk=pr, kid="c"),
+                 lambda: verify_jose_envelope(dict(env, payload=p), {"keys": [pu]},
+                                              supported_schema="sum.test.v1")):
+        try:
+            call()
+            out.append("returned")
+        except Exception as e:  # noqa: BLE001
+            out.append(type(e).__name__)
+print(json.dumps(out))
+"""
+    res = subprocess.run([sys.executable, "-c", code], cwd=REPO,
+                         capture_output=True, text=True, timeout=60)
+    assert res.returncode == 0, res.stderr[-500:]
+    out = json.loads(res.stdout)
+    assert len(out) == 4 and "returned" not in out, out
 
 
 # Broad garbage battery for JS-side totality: every Node verifier must throw a
