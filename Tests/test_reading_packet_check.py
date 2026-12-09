@@ -121,6 +121,35 @@ def test_node_and_python_agree_on_unicode_spans(tmp_path):
 
 
 @needs_node
+def test_cli_export_writes_choices_in_page_order_and_refuses_a_passage_named_twice(tmp_path):
+    src = tmp_path / "n.md"
+    src.write_text(
+        "# Notes\n\nThe first point is about rivers and bridges. The second point is about markets.\n\n"
+        "Rivers carry boats past the bridges. Markets sell bread and fish. Bridges cross the rivers.\n\n"
+        "The last point is about rivers again and the markets near the bridges.\n",
+        "utf-8",
+    )
+    view = json.loads(_node("read", str(src), "--depth", "1", "--json").stdout)["view"]
+    out_spans = [f"{k['start']}:{k['end']}" for k in view["left_out"]]
+    kept_spans = [f"{k['start']}:{k['end']}" for k in view["kept"]]
+    out = tmp_path / "p.json"
+    r = _node("export", str(src), "--out", str(out), "--depth", "1", "--keep", out_spans[-1], "--keep", out_spans[0], "--drop", kept_spans[1])
+    assert r.returncode == 0, r.stderr
+    packet = json.loads(out.read_text("utf-8"))
+    order = [(c["depth_index"], c["passage"]) for c in packet["reader"]["choices"]]
+    assert len(order) == 3 and order == sorted(order)
+    # Both verifiers take the choices in any order, so packets written before the sort stay valid.
+    packet["reader"]["choices"].reverse()
+    rpc.check(packet)
+    reversed_file = tmp_path / "reversed.json"
+    reversed_file.write_text(json.dumps(packet), "utf-8")
+    assert _node("verify", str(reversed_file)).returncode == 0
+    dup = tmp_path / "dup.json"
+    r = _node("export", str(src), "--out", str(dup), "--depth", "1", "--keep", out_spans[0], "--keep", out_spans[0])
+    assert r.returncode == 2 and r.stderr.startswith("choice_invalid") and not dup.exists()
+
+
+@needs_node
 @pytest.mark.parametrize("code", sorted(TAMPERS))
 def test_node_refuses_with_the_same_code(tmp_path, code):
     p = _packet()
