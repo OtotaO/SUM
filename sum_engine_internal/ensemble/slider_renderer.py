@@ -142,8 +142,8 @@ class RenderResult:
                           (the first 16 hex chars of sha256 over cache_key,
                           which hashes the input triples and the
                           quantized_sliders, followed by the tome). It is not
-                          the render_id the Worker signs since #500, which
-                          hashes a `render-v2:` key with a provider.
+                          the render_id that Worker builds since #500 sign:
+                          they hash a `render-v2:` key with a provider.
     """
 
     tome: str

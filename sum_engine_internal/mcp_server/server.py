@@ -925,8 +925,9 @@ def _build_schema_catalogue() -> dict:
                 "render_id": "First 16 hex chars of sha256 over the Worker cache key "
                              "'render-v2:<key>:<provider>' followed by the tome; <key> "
                              "hashes the request's triples before density and the "
-                             "quantized sliders (receipts signed before #500 used an "
-                             "earlier key; docs/RENDER_RECEIPT_FORMAT.md section 1.1)",
+                             "quantized sliders (receipts signed by a Worker built "
+                             "before #500 used an earlier key; "
+                             "docs/RENDER_RECEIPT_FORMAT.md section 1.1)",
                 "sliders_quantized": "Post-quantize 5-axis slider values",
                 "triples_hash": "'sha256-<hex>' of JCS-canonical post-density triples, "
                                 "componentwise sorted",
