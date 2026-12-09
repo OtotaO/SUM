@@ -93,9 +93,13 @@ async function main() {
         const sp = spanArg(s), p = at.get(`${sp.start}:${sp.end}`);
         if (!p) throw new EngineError('span_unknown', `No passage spans ${s}.`);
         if (p.state !== wantState) throw new EngineError('choice_invalid', `${s} is already ${choice === 'add' ? 'kept' : 'left out'} at depth ${depth}.`);
+        // Every verifier refuses two choices on one passage at one depth, so the export refuses them first.
+        if (choices.some(c => c.passage === p.index)) throw new EngineError('choice_invalid', `${s} is named twice.`);
         choices.push({ depth_index: depth, passage: p.index, start: p.start, end: p.end, choice });
       }
     }
+    // In depth then passage order, as the page writes them.
+    choices.sort((a, b) => a.depth_index - b.depth_index || a.passage - b.passage);
     const packet = makeReadingPacket({ source, record, depthIndex: depth, choices, ...(opts.createdAt ? { createdAt: opts.createdAt } : {}) });
     const body = JSON.stringify(packet, null, 2) + '\n';
     writeFileSync(opts.out, body);
