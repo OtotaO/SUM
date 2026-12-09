@@ -23,6 +23,6 @@
   },
   "dependencies": {
     "canonicalize": "^5.1.0",
-    "jose": "^6.2.16"
+    "jose": "^6.3.0"
   }
 }
