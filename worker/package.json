@@ -17,9 +17,9 @@
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261109.1",
     "typescript": "^7.0.2",
-    "wrangler": "^4.131.1",
-    "esbuild": "0.28.1",
-    "miniflare": "5.20260911.0-alpha"
+    "wrangler": "^4.171.0",
+    "esbuild": "0.28.2",
+    "miniflare": "5.20261201.0-beta"
   },
   "dependencies": {
     "canonicalize": "^5.1.0",
