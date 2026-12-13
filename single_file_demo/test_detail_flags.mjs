@@ -86,3 +86,18 @@ test('v1.1 regressions: no failure on "half", equal units and currencies, rates,
     assert.ok(Date.now() - started < 3000, `crafted input of ${x.length} characters took too long`);
   }
 });
+
+test('v1.2: a day range is one number; a second identical duration can still be missing', () => {
+  assert.equal(DETAIL_FLAGS_ID, 'sum.detail_flags.lexical_v1.2');
+  assert.deepEqual(
+    flagsOf('Refunds arrive within 5-10 business days.', 'Refunds arrive soon.'),
+    [['number', 'missing', '5-10 business days', null]],
+  );
+  const source = 'Customers may return unused items within 30 days of delivery. The store may deny returns after purchase after 30 days.';
+  const rewrite = 'Customers can return unused items within 30 days.';
+  const numbers = flagsOf(source, rewrite).filter(f => f[0] === 'number');
+  assert.deepEqual(numbers, [['number', 'missing', '30 days', null]]);
+  const flags = detailFlags(source, rewrite).flags.filter(f => f.category === 'number');
+  assert.equal(flags.length, 1);
+  assert.match(source.slice(flags[0].source.start - 20, flags[0].source.end + 5), /after 30 days/);
+});

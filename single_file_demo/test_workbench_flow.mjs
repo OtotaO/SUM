@@ -1054,9 +1054,9 @@ test('details to check name the changed number, modal and exception, select them
     const items = [...p.$('detail-list').querySelectorAll('li')].map(li => li.textContent);
     // The quotes come from the <q> elements, which CSS renders; textContent omits them.
     assert.deepEqual(items, [
-      'Modal verb changed: may in the original; must in the rewrite.',
-      'Number changed: 30 days in the original; 3 days in the rewrite.',
-      'Exception not found in the rewrite: unless in the original.',
+      'Modal verb changed: may in the original (Alice may cancel with 30 days notice. Deposit is refundable…); must in the rewrite (Alice must cancel with 3 days notice. Deposit is refundable…).',
+      'Number changed: 30 days in the original (Alice may cancel with 30 days notice. Deposit is refundable unless overdue…); 3 days in the rewrite (Alice must cancel with 3 days notice. Deposit is refundable.).',
+      'Exception not found in the rewrite: unless in the original (…with 30 days notice. Deposit is refundable unless overdue.).',
     ]);
     assert.match(p.$('detail-summary').textContent, /^3 details to check\./);
     p.$('detail-list').querySelectorAll('li')[1].querySelectorAll('button')[1].click();
@@ -1177,9 +1177,9 @@ test('a made-up example loads both texts, compares them, lists its planted chang
     assert.equal(p.window.location.hash, '#example=patient');
     await detailsDone(p);
     assert.deepEqual([...p.$('detail-list').querySelectorAll('li')].map(li => li.textContent), [
-      'Number changed: 10 days in the original; 7 days in the rewrite.',
-      'Negation not found in the rewrite: not in the original.',
-      'Name not found in the rewrite: Quillmere Clinic in the original.',
+      'Number changed: 10 days in the original (Take one tablet twice a day with food for 10 days. Do not drink alcohol while taking this medicine…); 7 days in the rewrite (…one tablet two times a day with food for 7 days. Drink alcohol only in moderation while you…).',
+      'Negation not found in the rewrite: not in the original (…tablet twice a day with food for 10 days. Do not drink alcohol while taking this medicine.…).',
+      'Name not found in the rewrite: Quillmere Clinic in the original (…rash, stop taking the tablets and call the Quillmere Clinic at once. You should finish the full course…).',
     ]);
     p.window.document.querySelector('[data-example="lease"]').click();
     assert.match(p.$('prose').value, /^Tenants must give/);

@@ -136,10 +136,24 @@ function quoteButton(span, field) {
   return button;
 }
 
+// A short clause around the flagged span so "30 days" is not mistaken for a different occurrence.
+function flagContext(text, span, radius = 42) {
+  if (!text || !span) return '';
+  let start = Math.max(0, span.start - radius);
+  let end = Math.min(text.length, span.end + radius);
+  while (start > 0 && /[\p{L}\p{N}]/u.test(text[start])) start--;
+  while (end < text.length && /[\p{L}\p{N}]/u.test(text[end] || '')) end++;
+  let snip = text.slice(start, end).replace(/\s+/g, ' ').trim();
+  if (!snip || snip === span.text) return '';
+  if (start > 0) snip = `…${snip}`;
+  if (end < text.length) snip = `${snip}…`;
+  return snip;
+}
+
 // Recomputed from the two texts every time, so an opened packet shows the same checks; nothing is stored.
-// detail_flags.js is frozen at the version its registered evaluation measured (fixtures/detail_flags_eval).
-// Some of its comparisons can cost the product of the two texts' counts on crafted input, so it runs in a
-// worker that the page stops at a deadline: no input can hold the page.
+// detail_flags.js ships as lexical_v1.2; fixtures/detail_flags_eval records the measured score for that
+// instrument. Some of its comparisons can cost the product of the two texts' counts on crafted input,
+// so it runs in a worker that the page stops at a deadline: no input can hold the page.
 let detailWorker = null, detailTimer = null, detailRun = 0;
 function stopDetailChecks() {
   detailRun++;
@@ -174,22 +188,51 @@ function showDetailChecks() {
   worker.postMessage({ id: run, source: current.source, output: current.output });
 }
 
+function collapseDetailFlags(flags) {
+  // The checker may flag the same span twice (e.g. "cannot" as both negation and modal) so the
+  // paraphrase "not permitted" ↔ "cannot" still matches. Show that span once in the list.
+  const prefer = { modal: 2, negation: 1 };
+  const chosen = new Map();
+  for (const f of flags) {
+    const key = f.source
+      ? `s:${f.kind}:${f.source.start}:${f.source.end}`
+      : `o:${f.kind}:${f.output.start}:${f.output.end}`;
+    const prev = chosen.get(key);
+    if (!prev || (prefer[f.category] || 0) > (prefer[prev.category] || 0)) chosen.set(key, f);
+  }
+  return flags.filter(f => {
+    const key = f.source
+      ? `s:${f.kind}:${f.source.start}:${f.source.end}`
+      : `o:${f.kind}:${f.output.start}:${f.output.end}`;
+    return chosen.get(key) === f;
+  });
+}
+
 function showDetailFlags(result) {
   const list = $('detail-list');
   const kinds = { changed: 'changed', missing: 'not found in the rewrite', added: 'only in the rewrite' };
+  const flags = collapseDetailFlags(result.flags);
   // A list of thousands of items would stall the page; the count still reports them all.
-  for (const f of result.flags.slice(0, DETAIL_SHOWN)) {
+  for (const f of flags.slice(0, DETAIL_SHOWN)) {
     const item = document.createElement('li');
     item.append(`${DETAIL_NAMES[f.category]} ${kinds[f.kind]}: `);
-    if (f.source) item.append(quoteButton(f.source, 'prose'), ' in the original');
+    if (f.source) {
+      item.append(quoteButton(f.source, 'prose'), ' in the original');
+      const ctx = flagContext(current.source, f.source);
+      if (ctx) item.append(` (${ctx})`);
+    }
     if (f.source && f.output) item.append('; ');
-    if (f.output) item.append(quoteButton(f.output, 'rewrite'), ' in the rewrite');
+    if (f.output) {
+      item.append(quoteButton(f.output, 'rewrite'), ' in the rewrite');
+      const ctx = flagContext(current.output, f.output);
+      if (ctx) item.append(` (${ctx})`);
+    }
     item.append('.');
     list.append(item);
   }
-  const more = result.flags.length > DETAIL_SHOWN ? ` The first ${DETAIL_SHOWN} are listed.` : '';
-  $('detail-summary').textContent = result.flags.length
-    ? `${result.flags.length} detail${result.flags.length === 1 ? '' : 's'} to check. Select a quote to find it above. Some may be kept in other words.${more}`
+  const more = flags.length > DETAIL_SHOWN ? ` The first ${DETAIL_SHOWN} are listed.` : '';
+  $('detail-summary').textContent = flags.length
+    ? `${flags.length} detail${flags.length === 1 ? '' : 's'} to check. Select a quote to find it above. Some may be kept in other words.${more}`
     : 'No changed numbers, dates, negations, modal verbs, conditions, exceptions or names were flagged. These checks can miss changes and do not look at anything else; read the passages below.';
 }
 
