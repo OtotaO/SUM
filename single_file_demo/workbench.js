@@ -151,9 +151,10 @@ function flagContext(text, span, radius = 42) {
 }
 
 // Recomputed from the two texts every time, so an opened packet shows the same checks; nothing is stored.
-// detail_flags.js ships as lexical_v1.2; fixtures/detail_flags_eval records the measured score for that
-// instrument. Some of its comparisons can cost the product of the two texts' counts on crafted input,
-// so it runs in a worker that the page stops at a deadline: no input can hold the page.
+// detail_flags.js is frozen at the version its registered evaluation measured (fixtures/detail_flags_eval);
+// test_detail_flags.mjs fails if its SHA-256 differs from the registered one. Some of its comparisons can cost
+// the product of the two texts' counts on crafted input, so it runs in a worker that the page stops at a
+// deadline: no input can hold the page.
 let detailWorker = null, detailTimer = null, detailRun = 0;
 function stopDetailChecks() {
   detailRun++;

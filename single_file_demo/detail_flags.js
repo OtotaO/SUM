@@ -4,7 +4,7 @@
 // counterpart in the other text. It can miss changes and can flag details that were kept in other words.
 import { sourceSpans } from './review_packet.js';
 
-export const DETAIL_FLAGS_ID = 'sum.detail_flags.lexical_v1.2';
+export const DETAIL_FLAGS_ID = 'sum.detail_flags.lexical_v1.1';
 export const DETAIL_SCOPE = 'Lexical checks for numbers, dates, negations, modal verbs, conditions, exceptions and names. A flag means no literal or equal-valued match was found nearby; it is not a judgement of meaning, and changes outside these words are not checked.';
 
 const UNITS = [
@@ -116,20 +116,6 @@ function findNumbers(text, taken) {
     if (halfMore) { value += 0.5; end += halfMore[0].length; }
     let factor = 1, u = null;
     if (!unit) {
-      // "5-10 business days" is one detail, not a bare "5" plus a separate "10 business days".
-      const range = /^\s*[-–—]\s*(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)/.exec(window(text, end, 24));
-      if (range && m[2] !== undefined) {
-        const high = Number(range[1].replace(/,/g, ''));
-        const afterHigh = end + range[0].length;
-        const rangeUnit = Number.isFinite(high) && high >= value ? unitAt(text, afterHigh) : null;
-        if (rangeUnit) {
-          const low = round(value * rangeUnit.factor);
-          const hi = round(high * rangeUnit.factor);
-          end = afterHigh + rangeUnit.length;
-          push({ category: 'number', key: `${rangeUnit.name}:${low}-${hi}`, start, end, text: text.slice(start, end) });
-          continue;
-        }
-      }
       u = unitAt(text, end);
       if (u) { unit = u.name; factor = u.factor; end += u.length; }
     } else {

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
 import { detailFlags, DETAIL_FLAGS_ID } from './detail_flags.js';
 
 // Hand-made examples only. The frozen evaluation corpus (fixtures/detail_flags_eval) is scored by
@@ -87,12 +88,31 @@ test('v1.1 regressions: no failure on "half", equal units and currencies, rates,
   }
 });
 
-test('v1.2: a day range is one number; a second identical duration can still be missing', () => {
-  assert.equal(DETAIL_FLAGS_ID, 'sum.detail_flags.lexical_v1.2');
-  assert.deepEqual(
-    flagsOf('Refunds arrive within 5-10 business days.', 'Refunds arrive soon.'),
-    [['number', 'missing', '5-10 business days', null]],
-  );
+test('the checker is the registered one: its id and SHA-256 match fixtures/detail_flags_eval/PREREG_V2.md', async () => {
+  assert.equal(DETAIL_FLAGS_ID, 'sum.detail_flags.lexical_v1.1');
+  const prereg = await readFile(new URL('../fixtures/detail_flags_eval/PREREG_V2.md', import.meta.url), 'utf8');
+  const registered = /`sum\.detail_flags\.lexical_v1\.1`, SHA-256\s+`([0-9a-f]{64})`/.exec(prereg)?.[1];
+  assert.ok(registered, 'PREREG_V2.md names the checker and its SHA-256');
+  const actual = createHash('sha256').update(await readFile(new URL('./detail_flags.js', import.meta.url))).digest('hex');
+  assert.equal(actual, registered,
+    'detail_flags.js differs from the registered checker, whose measured result the page states; a changed checker needs its own registration and a held-out set it has not seen');
+});
+
+test('a range kept in other words, or a heading number before a spaced dash, is not flagged', () => {
+  for (const [source, rewrite] of [
+    ['Refunds arrive in 5-10 business days.', 'Refunds arrive in 5 to 10 business days.'],
+    ['Refunds arrive in 5-10 business days.', 'Refunds arrive between 5 and 10 business days after approval.'],
+    ['Refunds arrive in 5-10 business days.', 'Refunds arrive in five to ten business days.'],
+    ['Refunds arrive in 5 to 10 business days.', 'Refunds arrive in 5-10 business days.'],
+    ['Step 2 - 10 minutes of rest.', 'Step 2: rest for 10 minutes.'],
+    ['Section 3 – 14 days to appeal.', 'Section 3 gives you 14 days to appeal.'],
+    ['Clause 4 — 30 days notice is required.', 'Clause 4 requires 30 days notice.'],
+  ]) assert.deepEqual(flagsOf(source, rewrite), [], `${source} -> ${rewrite}`);
+  // A changed range is still flagged, at the number that changed.
+  assert.deepEqual(flagsOf('Refunds arrive in 5-10 business days.', 'Refunds arrive in 7-10 business days.'), [['number', 'changed', '5', '7']]);
+});
+
+test('a second identical duration can be the missing one', () => {
   const source = 'Customers may return unused items within 30 days of delivery. The store may deny returns after purchase after 30 days.';
   const rewrite = 'Customers can return unused items within 30 days.';
   const numbers = flagsOf(source, rewrite).filter(f => f[0] === 'number');
