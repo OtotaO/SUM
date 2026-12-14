@@ -1,6 +1,6 @@
 {
   "schema": "sum.repo_manifest.v1",
-  "issued_at": "2026-12-03T05:15:13Z",
+  "issued_at": "2026-12-14T06:19:52Z",
   "repo": {
     "owner": "OtotaO",
     "name": "SUM",
@@ -8,10 +8,10 @@
     "license": "Apache-2.0"
   },
   "git": {
-    "head_sha": "7d7e2417a1e7d58260f1e202a708162f4a30c965",
-    "head_short": "7d7e241",
-    "head_subject": "Engine: a reading packet that Node and Python verify, the page exports and reopens it, plus Sentinel, Memory and a separate-process demo (#631)",
-    "head_committer_date": "2026-12-03T00:13:46-05:00",
+    "head_sha": "347ef5806f2471368e3f4bbde2fd8deecab45efa",
+    "head_short": "347ef58",
+    "head_subject": "Detail checker: back to the registered v1.1, with #643's clause context kept (#644)",
+    "head_committer_date": "2026-12-13T19:48:07-05:00",
     "commits_last_30d": null
   },
   "github": {
@@ -19,7 +19,7 @@
   },
   "release": {
     "pyproject_version": "0.13.0",
-    "pypi_published_version": "0.12.0"
+    "pypi_published_version": "0.13.0"
   },
   "features": {
     "total": 170,
