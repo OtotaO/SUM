@@ -1,5 +1,5 @@
 import { distillRecord, expandRecord } from './distiller.js';
-import { ingest, makeReadingPacket, verifyReadingPacket, openReadingPacket, parsePacketBytes, READING_SCHEMA, READING_SCOPE, MAX_PACKET_BYTES, EngineError } from './engine.js';
+import { ingest, correctionSpans, makeReadingPacket, verifyReadingPacket, openReadingPacket, parsePacketBytes, READING_SCHEMA, READING_SCOPE, MAX_PACKET_BYTES, EngineError } from './engine.js';
 import { DETAIL_SCOPE } from './detail_flags.js';
 import { hashText, compareTexts, makeReviewPacket, verifyReviewPacket, checkRenderBinding, publicJwks, pinPacketKey, keyWarning, quoteKid, receiptFailure } from './review_packet.js';
 
@@ -351,6 +351,7 @@ let distilledRecord = null, distilledSourceInfo = null, openedSource = null;
 // rule's counts, the running total counts the reader's changes in, and the copy lists them apart. `picked` is the passage last picked in
 // the whole-text view.
 let openedForeign = false; // the shown reading came from a packet whose method this page lacks
+let corrections = [];
 let readerChoice = new Map(), picked = -1, lastPicked = -1, depthIndex = 0, fingerprint = null, announced = '';
 // A long text is drawn a page of passages at a time, so the page stays responsive at any length.
 const RENDER_STEP = 1000;
@@ -358,6 +359,7 @@ let viewShown = RENDER_STEP, leftShown = RENDER_STEP, viewPassages = new Map(), 
 // Counts view rebuilds, so a copy still waiting on the clipboard does not report into a later view.
 let viewBuilds = 0;
 function hideDistill() {
+  corrections = [];
   distilled = null; distilledSource = null; distilledRecord = null; distilledSourceInfo = null; readerChoice = new Map(); picked = -1; fingerprint = null; announced = ''; viewBuilds++;
   viewShown = RENDER_STEP; leftShown = RENDER_STEP; viewPassages = new Map(); viewKey = '';
   $('distill-panel').hidden = true;
@@ -443,6 +445,50 @@ function depthView() {
   return { d, all, state, kept: all.filter(p => isKept(state.get(p.index))) };
 }
 
+// The collapsed view shows the original rule even after edits. Keep added corrections visible there.
+function showCorrections(state, whole) {
+  const box = $('distill-corrections');
+  if (!box) return;
+  const missing = corrections.filter(p => !isKept(state.get(p.index)));
+  const added = whole ? [] : corrections.filter(p => state.get(p.index) === 'mine');
+  const items = [...missing, ...added];
+  box.replaceChildren();
+  box.hidden = !items.length;
+  if (!items.length) return;
+  const title = document.createElement('strong');
+  title.textContent = missing.length === 1 ? '1 possible correction left out' : missing.length
+    ? `${missing.length} possible corrections left out` : 'Possible corrections you kept';
+  box.append(title);
+  const draw = from => {
+    for (const { index, start, end } of items.slice(from, from + 3)) {
+      const row = document.createElement('p');
+      const review = document.createElement('button');
+      review.type = 'button'; review.className = 'link-btn';
+      review.textContent = `Review passage ${index + 1}`;
+      review.addEventListener('click', () => {
+        $('distill-whole').checked = true;
+        lastPicked = picked = index;
+        showDepth(depthIndex, 'act');
+      });
+      let cut = Math.min(end, start + 240);
+      if (cut < end && /[\uD800-\uDBFF]/.test(distilledSource[cut - 1])) cut--;
+      const label = state.get(index) === 'out' ? '' : ` (${STATE_WORDS[state.get(index)]})`;
+      row.append(distilledSource.slice(start, cut), cut < end ? '… ' : ' ', review, label);
+      box.append(row);
+    }
+    if (from + 3 < items.length) {
+      const more = document.createElement('button');
+      more.type = 'button'; more.className = 'link-btn'; more.textContent = 'Show more possible corrections';
+      more.addEventListener('click', () => {
+        more.remove(); draw(from + 3);
+        box.querySelectorAll('p button')[from + 3]?.focus();
+      });
+      box.append(more);
+    }
+  };
+  draw(0);
+}
+
 // Plain text: the rule's count, the kept passages exactly as written with their positions, then
 // the text's fingerprint, the method and the reader's own changes listed apart.
 function copyText(hash) {
@@ -454,6 +500,8 @@ function copyText(hash) {
   const added = changed('mine'), removed = changed('dropped');
   const lines = [`At depth "${d.label}" the method keeps ${d.count} of ${n} passages, ${d.chars.toLocaleString('en')} of ${total} characters.`];
   if (added.length || removed.length) lines.push(`With the reader's changes: ${kept.length} of ${n} passages, ${chars.toLocaleString('en')} of ${total} characters.`);
+  const omitted = corrections.filter(p => !isKept(state.get(p.index)));
+  if (omitted.length) lines.push(`Possible corrections left out (${omitted.length}). Check the original before relying on this view.`);
   lines.push('');
   let prev = -1;
   for (const p of kept) {
@@ -570,6 +618,7 @@ function showDepth(i, focusAfter = null, more = false) {
   depthIndex = i;
   const n = distilled.passage_count;
   const { d, all, state, kept } = depthView();
+  showCorrections(state, whole);
   $('distill-depth-name').textContent = `${d.label} (${i + 1} of ${distilled.depths.length})`;
   const share = pct(d.chars, distilled.total_chars);
   const mine = [...state.values()].filter(s => s === 'mine').length, dropped = [...state.values()].filter(s => s === 'dropped').length;
@@ -618,6 +667,12 @@ function showDepth(i, focusAfter = null, more = false) {
     viewPassages = new Map(shown.map(p => [p.index, p]));
   } else {
     // The kept-only view is the rule's choice, as before; the reader's changes show in the whole view and the copy.
+    if (mine || dropped) {
+      const label = document.createElement('p');
+      label.className = 'review-scope';
+      label.textContent = 'This excerpt shows the original selection. Open “What will be copied” to see your edited reading.';
+      view.append(label);
+    }
     const keptRule = d.passages, shown = keptRule.slice(0, viewShown);
     shown.forEach((p, j) => {
       const prev = j ? shown[j - 1].index : -1;
@@ -656,6 +711,7 @@ function distillOriginal() {
 function showDistilled(source, record, sourceInfo, { depth = 0, choices = [], opened = null } = {}) {
   try {
     distilled = expandRecord(source, record);
+    corrections = correctionSpans(source, record);
     distilledRecord = record;
     distilledSourceInfo = sourceInfo;
     distilledSource = source;
