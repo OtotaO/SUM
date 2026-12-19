@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import {
   ingest, resolveSpan, readingView, fitWithin, makeReadingPacket, verifyReadingPacket, openReadingPacket,
   distillRecord, expandRecord, normalizeNewlines, EngineError, MAX_READING_CHARS, READING_SCHEMA, NEWLINES_ID, UTF8_DECODE_ID,
-  compare, describeComparison, leftBehind, sha256Text,
+  compare, describeComparison, correctionSpans, leftBehind, sha256Text,
 } from './engine.js';
 import { distill } from './distiller.js';
 
@@ -251,6 +251,47 @@ test('compare: a sentence in the candidate with no source sentence is reported a
   assert.ok(r.findings.some(f => f.kind === 'candidate-sentence-not-in-source' && /Parking/.test(f.candidate.text)));
 });
 
+test('omitted corrections follow actual choices and budgets without changing the stored ranking', async () => {
+  const source = await ingest({ text: DOC });
+  const record = distillRecord(DOC);
+  const correction = { index: 6, start: 254, end: 334 };
+  const summary = readingView(DOC, record, 1);
+  assert.ok(summary.kept.some(p => p.text.includes('5 March 2027')));
+  assert.deepEqual(summary.omitted_corrections, [correction]);
+  const fit = fitWithin(DOC, record, { words: 22, hard: true });
+  assert.equal(fit.used_words, 22);
+  assert.deepEqual(fit.omitted_corrections, [correction]);
+  assert.deepEqual(fitWithin(DOC, record, { words: 16, hard: true, pins: [correction] }).omitted_corrections, []);
+  const choices = [1, 3].map(depth_index => ({ depth_index, passage: 6, start: 254, end: 334, choice: depth_index === 1 ? 'add' : 'drop' }));
+  const packet = JSON.parse(JSON.stringify(makeReadingPacket({ source, record, depthIndex: 1, choices })));
+  assert.equal((await verifyReadingPacket(packet)).selection, 'reproduced');
+  const opened = openReadingPacket(packet);
+  assert.deepEqual(readingView(DOC, opened.record, 1, opened.choices).omitted_corrections, []);
+  assert.deepEqual(readingView(DOC, opened.record, 3, opened.choices).omitted_corrections, [correction]);
+  assert.deepEqual(readingView(DOC, record, 3).omitted_corrections, []);
+  assert.deepEqual(record, distillRecord(DOC));
+});
+
+test('correction cues use exact positions, including repeated text, without treating every later date as a correction', () => {
+  const text = '📬 The filing is due 3 June. The next meeting is 4 June.\n\n## Erratum\n\nFile by 5 June.\n\nCorrection: File by 6 June. Correction: File by 6 June.\n\nThe deadline was extended to 7 June. Error correction is a topic.\n\n## Correction\n\n## Other business\n\nFriday is a holiday.';
+  const record = distillRecord(text);
+  const result = fitWithin(text, record, { words: 1, hard: true });
+  const hits = result.omitted_corrections;
+  assert.deepEqual(hits.map(p => text.slice(p.start, p.end)), ['File by 5 June.', 'Correction: File by 6 June.', 'Correction: File by 6 June.', 'The deadline was extended to 7 June.']);
+  assert.ok(hits[1].end < hits[2].start);
+});
+
+test('an inline Markdown correction points to its own words, even on the final line', () => {
+  for (const line of ['## Correction: Pay tomorrow.', '**Correction:** Pay tomorrow.', '## The deadline moved to Monday.', '__Erratum__: Pay tomorrow.']) {
+    for (const tail of ['', '\n\nParking is free.']) {
+      const text = 'Pay today.\n\n' + line + tail;
+      assert.deepEqual(correctionSpans(text, distillRecord(text)).map(p => text.slice(p.start, p.end)), [line]);
+    }
+  }
+  const text = 'Pay today.\n\n## Correction to the notice\n\nPay tomorrow.\n\nParking is free.';
+  assert.deepEqual(correctionSpans(text, distillRecord(text)).map(p => text.slice(p.start, p.end)), ['Pay tomorrow.']);
+});
+
 test('leftBehind: the lease summary leaves out the correction, and says which details it holds', async () => {
   const lease = readFileSync(new URL('../fixtures/reading_packets/lease.md', import.meta.url), 'utf8');
   const rec = distillRecord(lease);
@@ -289,6 +330,7 @@ test('compare: when only sentences differ, the account names them and says the d
 test('a protected number is not found inside a longer number', async () => {
   // Each found inside a longer number before the PR critic rounds; each must be reported missing.
   for (const [src, cand, protect] of [
+    ['Take 50 mg.', 'Take 0.50 mg.', '50'],
     ['The deposit is $50 and is due on 1 May.', 'The deposit is $50,000 and is due on 1 May.', '$50'], ['The deposit is $50 and is due on 1 May.', 'The deposit is $50.75 and is due on 1 May.', '$50'],
     ['Pay 200 now.', 'Pay $1,200 now.', '200'], ['Wait 15 days.', 'Wait 15.5 days.', '15'], ['The rate is 5%.', 'The rate is 0.5%.', '5%'], ['The rate is 5%.', 'The rate is 2.5%.', '5%'],
     ['Pay 75 now.', 'Pay 50.75 now.', '75'], ['Wait 30 days.', 'Wait 2.30 days.', '30 days'], ['Pay 200 now.', 'Pay 1.200 now.', '200'],

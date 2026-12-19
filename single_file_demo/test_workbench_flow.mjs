@@ -1836,6 +1836,37 @@ test('dragged text still drops into a text box; only drags that carry files are 
 
 // ---- reading packets: export from the depth reader, verify and reopen in another page --------------
 
+test('an omitted correction is visible at the summary and can be reviewed, kept and reopened in context', async () => {
+  const p = await page();
+  try {
+    p.input('prose', await readFile(new URL('../fixtures/reading_packets/lease.md', import.meta.url), 'utf8'));
+    p.$('distill-btn').click();
+    toDepth(p, 1);
+    const notice = p.$('distill-corrections');
+    assert.equal(notice.hidden, false);
+    assert.match(notice.textContent, /12 March 2027/);
+    p.$('distill-out-box').open = true;
+    p.$('distill-out-box').dispatchEvent(new p.window.Event('toggle'));
+    assert.match(p.$('distill-out').textContent, /possible correction/i);
+    assert.doesNotMatch(p.$('distill-out').textContent, /12 March 2027/);
+    notice.querySelector('button').click();
+    assert.equal(p.$('distill-whole').checked, true);
+    assert.match(pickLine(p).textContent, /254 to 334/);
+    assert.equal(p.window.document.activeElement, mainAct(p));
+    mainAct(p).click();
+    assert.equal(notice.hidden, true);
+    assert.match(p.$('distill-out').textContent, /12 March 2027/);
+    assert.doesNotMatch(p.$('distill-out').textContent, /possible correction/i);
+    wholeOff(p);
+    assert.match(notice.textContent, /kept by you/);
+    assert.match(p.$('distill-view').textContent, /original selection/);
+    toDepth(p, 0);
+    assert.equal(notice.hidden, false);
+    toDepth(p, 3);
+    assert.equal(notice.hidden, true);
+  } finally { p.close(); }
+});
+
 test('a reading exports exactly what is shown, and another page verifies it, reopens it as stored and exports the same packet', async () => {
   const { ingest, distillRecord } = await import('./engine.js');
   const lease = (await readFile(new URL('../fixtures/reading_packets/lease.md', import.meta.url), 'utf8')).replace(/\n/g, '\r\n');
@@ -1882,6 +1913,7 @@ test('a reading exports exactly what is shown, and another page verifies it, reo
     q.$('open-packet-btn').click();
     assert.equal(q.$('distill-panel').hidden, false);
     assert.equal(q.$('distill-depth').value, '1');
+    assert.match(q.$('distill-corrections').textContent, /kept by you/);
     assert.match(q.$('distill-status').textContent, /^Opened the reading: \d+ characters, 4 depths and 1 change by its reader, drawn as stored\./);
     assert.equal(q.$('prose').value, JSON.parse(packetText).source.text);
     wholeOn(q);

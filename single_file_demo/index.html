@@ -105,6 +105,9 @@
   .review-inputs.review-one { grid-template-columns: 1fr; }
   .review-scope { font-size: 13px; }
   .distill-view { margin: 12px 0; line-height: 1.6; }
+  #distill-corrections { border-inline-start: 3px solid #b77b13; padding: 8px 12px; background: #edae3317; overflow-wrap: anywhere; }
+  #distill-corrections p { margin: 6px 0 0; }
+  #distill-corrections button { color: inherit; }
   .distill-passage { display: inline; background: none; border: none; padding: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; white-space: normal; }
   .distill-passage:hover, .distill-passage:focus-visible { background: #4a90e233; }
   .distill-gap { opacity: 0.55; margin: 0 4px; }
@@ -171,6 +174,7 @@
   <p id="distill-stats" style="font: 12px ui-monospace, monospace; opacity: 0.8;"></p>
   <p id="distill-total" class="distill-total" hidden></p>
   <p id="distill-order-note" class="review-scope" hidden></p>
+  <div id="distill-corrections" class="review-scope" aria-live="polite" hidden></div>
   <div id="distill-tags" class="distill-tags"></div>
   <div id="distill-whole-row" hidden><label class="distill-whole-label"><input type="checkbox" id="distill-whole"> Show the whole text, with the kept passages marked</label></div>
   <div id="distill-view" class="distill-view"></div>

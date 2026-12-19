@@ -28,7 +28,9 @@ const {
   leftBehind, compare, describeComparison, parsePacketBytes, MAX_PACKET_BYTES,
 } = await import('../single_file_demo/engine.js');
 
-const USAGE = readFileSync(new URL(import.meta.url)).toString().split('\n').filter(l => l.startsWith('//   node ')).map(l => l.slice(3)).join('\n');
+const invocation = basename(process.argv[1]) === 'sum-read' ? 'sum-read' : 'node scripts/sum_read.mjs';
+const USAGE = readFileSync(new URL(import.meta.url), 'utf8').split('\n').filter(l => l.startsWith('//   node '))
+  .map(l => l.slice(5).replace('node scripts/sum_read.mjs', invocation)).join('\n');
 const TYPES = { '.md': 'text/markdown', '.markdown': 'text/markdown', '.txt': 'text/plain', '.text': 'text/plain', '.html': 'text/html', '.htm': 'text/html' };
 
 function parse(argv) {
@@ -58,14 +60,32 @@ async function load(file) {
 const out = (json, value, text) => console.log(json ? JSON.stringify(value, null, 2) : text);
 const passageLine = p => `[${p.start}-${p.end}]${p.state === 'mine' ? ' (kept by reader)' : ''} ${p.text}`;
 
+// Keep advice apart from the selected text. A fit reports only references, so a hard budget
+// never acquires extra source text. Do not print excerpts a packet's reader chose to drop.
+function correctionNote(spans, text = null) {
+  if (!spans.length) return '';
+  const lines = spans.slice(0, 3).map(({ start, end }) => {
+    let cut = Math.min(end, start + 240);
+    if (text !== null && cut < end && /[\uD800-\uDBFF]/.test(text[cut - 1])) cut--;
+    const excerpt = text === null ? '' : ' ' + text.slice(start, cut) + (cut < end ? '…' : '');
+    return `  ${start}:${end}${excerpt}`;
+  });
+  if (spans.length > 3) lines.push('  See --json for all spans.');
+  return `\n\nPossible corrections left out (${spans.length}). Review these source spans before relying on this view.\n${lines.join('\n')}`;
+}
+
 function printView(text, record, depth, choices, json, verification = null) {
   const v = readingView(text, record, depth, choices);
   const head = `Depth ${depth} of ${record.depths.length - 1}, "${v.label}": ${v.kept.length} of ${record.passages.length} passages, ${v.kept_words} of ${v.total_words} words, ${v.kept_chars} of ${v.total_chars} characters kept (counts, not a measure of meaning).`;
   const depthList = record.depths.map((d, i) => `  ${i}: ${d.label} (${d.count} passages)`).join('\n');
-  out(json, { ...(verification ? { verification } : {}), depths: record.depths, view: v }, `${head}\nMethod: ${record.method}\nDepths:\n${depthList}\n\n${v.kept.map(passageLine).join('\n')}\n\nLeft out at this depth: ${v.left_out.length} passages.`);
+  out(json, { ...(verification ? { verification } : {}), depths: record.depths, view: v }, `${head}\nMethod: ${record.method}\nDepths:\n${depthList}\n\n${v.kept.map(passageLine).join('\n')}\n\nLeft out at this depth: ${v.left_out.length} passages.` + correctionNote(v.omitted_corrections, verification ? null : text));
 }
 
 async function main() {
+  if (process.argv.length === 3 && ['--help', '-h'].includes(process.argv[2])) {
+    console.log(`Read UTF-8 text or Markdown locally. Exported packets include the entire source, even passages you leave out.\n\n${USAGE}`);
+    return;
+  }
   const { cmd, target, opts } = parse(process.argv.slice(2));
   if (!cmd || !target) throw new EngineError('usage', 'Give a command and a file.');
   if (cmd === 'read') {
@@ -78,7 +98,7 @@ async function main() {
   } else if (cmd === 'fit') {
     const source = await load(target);
     const r = fitWithin(source.text, distillRecord(source.text), { words: intArg(opts.words, '--words'), pins: opts.pin.map(spanArg), hard: Boolean(opts.hard) });
-    out(opts.json, r, r.status === 'infeasible' ? `INFEASIBLE: ${r.reason}` : `Fits: ${r.used_words} words used of ${r.budget.amount}${r.over_budget_words ? ` (${r.over_budget_words} over the soft budget, for the pins)` : ''}.\n\n${r.kept.map(p => `[${p.start}-${p.end}]${p.pinned ? ' (pinned)' : ''} ${p.text}`).join('\n')}`);
+    out(opts.json, r, r.status === 'infeasible' ? `INFEASIBLE: ${r.reason}` : `Fits: ${r.used_words} words used of ${r.budget.amount}${r.over_budget_words ? ` (${r.over_budget_words} over the soft budget, for the pins)` : ''}.\n\n${r.kept.map(p => `[${p.start}-${p.end}]${p.pinned ? ' (pinned)' : ''} ${p.text}`).join('\n')}` + correctionNote(r.omitted_corrections));
     if (r.status === 'infeasible') process.exitCode = 1;
   } else if (cmd === 'export') {
     if (!opts.out) throw new EngineError('usage', 'export needs --out PACKET.');
