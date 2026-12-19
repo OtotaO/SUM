@@ -5,8 +5,9 @@ or network request. A reading exports to a packet that reopens to the same views
 
 ## Commands
 
-Tested with Node 22.22 and Python 3.10 (the Python checker uses the standard library only). No install step for
-the commands: run them from the repository root.
+Run from the checkout with Node 22.22+ and Python 3.10+ (standard library). For a private, offline Node install on macOS or Linux, run
+`node scripts/pack_reader.mjs`, then `npm install --offline --ignore-scripts ./sum-reader-local-0.0.0.tgz` in a project with the tarball.
+Use `./node_modules/.bin/sum-read --help` for commands. The package exposes the engine and experimental Memory.
 
     bash scripts/engine_demo.sh                                  # the whole walkthrough below, on the lease example
     node scripts/sum_read.mjs read FILE [--depth N]              # depths; each passage with its [start-end] span

@@ -28,7 +28,9 @@ const {
   leftBehind, compare, describeComparison, parsePacketBytes, MAX_PACKET_BYTES,
 } = await import('../single_file_demo/engine.js');
 
-const USAGE = readFileSync(new URL(import.meta.url)).toString().split('\n').filter(l => l.startsWith('//   node ')).map(l => l.slice(3)).join('\n');
+const invocation = basename(process.argv[1]) === 'sum-read' ? 'sum-read' : 'node scripts/sum_read.mjs';
+const USAGE = readFileSync(new URL(import.meta.url), 'utf8').split('\n').filter(l => l.startsWith('//   node '))
+  .map(l => l.slice(5).replace('node scripts/sum_read.mjs', invocation)).join('\n');
 const TYPES = { '.md': 'text/markdown', '.markdown': 'text/markdown', '.txt': 'text/plain', '.text': 'text/plain', '.html': 'text/html', '.htm': 'text/html' };
 
 function parse(argv) {
@@ -78,6 +80,10 @@ function printView(text, record, depth, choices, json, verification = null) {
 }
 
 async function main() {
+  if (process.argv.length === 3 && ['--help', '-h'].includes(process.argv[2])) {
+    console.log(`Read UTF-8 text or Markdown locally. Exported packets include the entire source, even passages you leave out.\n\n${USAGE}`);
+    return;
+  }
   const { cmd, target, opts } = parse(process.argv.slice(2));
   if (!cmd || !target) throw new EngineError('usage', 'Give a command and a file.');
   if (cmd === 'read') {
