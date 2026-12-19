@@ -65,7 +65,9 @@ const passageLine = p => `[${p.start}-${p.end}]${p.state === 'mine' ? ' (kept by
 function correctionNote(spans, text = null) {
   if (!spans.length) return '';
   const lines = spans.slice(0, 3).map(({ start, end }) => {
-    const excerpt = text === null ? '' : ' ' + text.slice(start, Math.min(end, start + 240)) + (end - start > 240 ? '…' : '');
+    let cut = Math.min(end, start + 240);
+    if (text !== null && cut < end && /[\uD800-\uDBFF]/.test(text[cut - 1])) cut--;
+    const excerpt = text === null ? '' : ' ' + text.slice(start, cut) + (cut < end ? '…' : '');
     return `  ${start}:${end}${excerpt}`;
   });
   if (spans.length > 3) lines.push('  See --json for all spans.');

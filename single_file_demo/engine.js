@@ -129,7 +129,7 @@ function choiceMap(choices) {
 // A cue to review the original, independent of ranking, packet verification and Sentinel.
 // Look only for explicit English labels, the first passage after a correction heading, or
 // language about a changed deadline. Neither the order of two dates nor this cue settles a dispute.
-const CORRECTION_LABEL = /^(?:corrections?|errat(?:a|um)|amendment)(?:[.:\s-]|$)/i;
+const CORRECTION_LABEL = /^(?:\*\*|__)?(?:corrections?|errat(?:a|um)|amendment)(?:\*\*|__)?(?=[.:\s-]|$)/i;
 const CHANGED_DATE = /\b(?:deadline|due date|filing date|appointment|hearing)\s+(?:(?:was|is|has been)\s+)?(?:moved|extended|postponed|rescheduled|changed|revised)\b/i;
 export function correctionSpans(text, record) {
   const spans = [];
@@ -137,15 +137,17 @@ export function correctionSpans(text, record) {
   record.passages.forEach(([start, end], index) => {
     const passage = text.slice(start, end);
     const heading = /^#{1,6}\s+/.exec(passage);
-    if (heading) {
-      afterHeading = CORRECTION_LABEL.test(passage.slice(heading[0].length));
-      return;
-    }
-    if (/^(?:corrections?|errat(?:a|um)|amendment):?$/i.test(passage)) {
+    const line = heading ? passage.slice(heading[0].length) : passage;
+    const label = CORRECTION_LABEL.exec(line);
+    const rest = label && line.slice(label[0].length).trim();
+    const inline = label && /^[:-]/.test(rest);
+    // A heading can itself contain the correction. Only a section title or a bare label
+    // carries forward to the next passage. An unrelated heading ends the previous section.
+    if (label && (/^[:\-]?(?:\*\*|__)?$/.test(rest) || (heading && !inline))) {
       afterHeading = true;
       return;
     }
-    if (afterHeading || /^(?:corrections?|errat(?:a|um)|amendment)\s*[:-]/i.test(passage) || CHANGED_DATE.test(passage))
+    if ((!heading && afterHeading) || inline || CHANGED_DATE.test(line))
       spans.push({ index, start, end });
     afterHeading = false;
   });

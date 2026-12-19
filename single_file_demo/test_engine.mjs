@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import {
   ingest, resolveSpan, readingView, fitWithin, makeReadingPacket, verifyReadingPacket, openReadingPacket,
   distillRecord, expandRecord, normalizeNewlines, EngineError, MAX_READING_CHARS, READING_SCHEMA, NEWLINES_ID, UTF8_DECODE_ID,
-  compare, describeComparison, leftBehind, sha256Text,
+  compare, describeComparison, correctionSpans, leftBehind, sha256Text,
 } from './engine.js';
 import { distill } from './distiller.js';
 
@@ -279,6 +279,17 @@ test('correction cues use exact positions, including repeated text, without trea
   const hits = result.omitted_corrections;
   assert.deepEqual(hits.map(p => text.slice(p.start, p.end)), ['File by 5 June.', 'Correction: File by 6 June.', 'Correction: File by 6 June.', 'The deadline was extended to 7 June.']);
   assert.ok(hits[1].end < hits[2].start);
+});
+
+test('an inline Markdown correction points to its own words, even on the final line', () => {
+  for (const line of ['## Correction: Pay tomorrow.', '**Correction:** Pay tomorrow.', '## The deadline moved to Monday.', '__Erratum__: Pay tomorrow.']) {
+    for (const tail of ['', '\n\nParking is free.']) {
+      const text = 'Pay today.\n\n' + line + tail;
+      assert.deepEqual(correctionSpans(text, distillRecord(text)).map(p => text.slice(p.start, p.end)), [line]);
+    }
+  }
+  const text = 'Pay today.\n\n## Correction to the notice\n\nPay tomorrow.\n\nParking is free.';
+  assert.deepEqual(correctionSpans(text, distillRecord(text)).map(p => text.slice(p.start, p.end)), ['Pay tomorrow.']);
 });
 
 test('leftBehind: the lease summary leaves out the correction, and says which details it holds', async () => {
