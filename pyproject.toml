@@ -96,13 +96,19 @@ anthropic = ["anthropic>=0.97.0", "pydantic>=2.0.0"]
 # until we confirm a major release does not drop the "EdDSA" alias.
 # Alias of [verify]; byte-identical by design (audit 2026-09-02). Kept so an
 # existing `pip install "sum-engine[receipt-verify]"` keeps working.
-# Floor 1.6.8: joserfc 1.0.x and 1.1.0 cannot replay a receipt
+# Floor 1.7.6: joserfc 1.0.x and 1.1.0 cannot replay a receipt
 # (deserialize_compact rejects a keyword argument), and releases below
-# 1.6.8 carry published advisories, including GHSA-wphv-vfrh-23q5
-# (b64=false detached payloads bypass the payload-size limit; the path
-# jose_envelope uses). joserfc 1.6.8 requires cryptography>=45.0.1. The
-# floor venv smoke job installs exactly joserfc 1.6.8 + cryptography 45.0.1.
-receipt-verify = ["joserfc>=1.6.8,<2.0.0"]
+# 1.7.6 carry published advisories, including GHSA-wphv-vfrh-23q5 (below 1.6.7;
+# b64=false detached payloads bypass the payload-size limit, the path
+# jose_envelope uses), GHSA-jpxq-7h8p-2q76 (below 1.7.5; unbounded JWE
+# recipients, a path SUM never calls) and GHSA-9pg5-8c7x-5hfx (below
+# 1.7.6; deserialize_compact splits a compact token before checking its
+# size; jose_envelope passes it at most 600 characters, so SUM was not
+# exposed, but a floor below the fix makes dependency scanners report it).
+# joserfc 1.7.6 requires cryptography>=45.0.1 and Python>=3.10, the same
+# as this package (1.8.0 requires Python>=3.11). The floor venv smoke job
+# installs exactly joserfc 1.7.6 + cryptography 45.0.1.
+receipt-verify = ["joserfc>=1.7.6,<2.0.0"]
 # The stable, dependency-light verify SDK (`import sum_verify`). The
 # package an integrator pins to CHECK SUM receipts — meaning-risk /
 # render / transform — without the CLI or the research numeric stack.
@@ -112,7 +118,7 @@ receipt-verify = ["joserfc>=1.6.8,<2.0.0"]
 # meaning-risk receipt offline pulls NO numpy / scipy / torch — the
 # property `Tests/test_sum_verify_sdk.py` pins in a clean subprocess.
 # Same joserfc pin/rationale as [receipt-verify] above.
-verify = ["joserfc>=1.6.8,<2.0.0"]
+verify = ["joserfc>=1.7.6,<2.0.0"]
 # MCP (Model Context Protocol) server. Exposes SUM verbs as MCP
 # tools so any MCP-aware LLM client (Claude Desktop, Claude Code,
 # Cursor, Continue, custom agents) can call SUM directly. The

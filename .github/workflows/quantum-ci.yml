@@ -319,7 +319,7 @@ jobs:
       # across runtimes."
       run: |
         python -m pip install --upgrade pip
-        pip install pytest "joserfc>=1.6.8,<2.0.0" "cryptography>=45.0.1"
+        pip install pytest "joserfc>=1.7.6,<2.0.0" "cryptography>=45.0.1"
         python -m pytest Tests/test_render_receipt_verifier.py -q
 
     - name: Transform-receipt-verifier smoke — JS (20 fixtures)
@@ -599,15 +599,15 @@ jobs:
 
     - name: Install wheel at floor of [verify] extra and replay the golden
       # joserfc 1.0.x/1.1.0 were declared as supported but fail this replay,
-      # and releases below 1.6.8 carry published advisories; this step keeps
-      # the declared [verify] floor (joserfc 1.6.8 -> cryptography 45.0.1) honest.
+      # and releases below 1.7.6 carry published advisories; this step keeps
+      # the declared [verify] floor (joserfc 1.7.6 -> cryptography 45.0.1) honest.
       run: |
         python -m venv /tmp/sumverifyfloor
-        /tmp/sumverifyfloor/bin/pip install --quiet "joserfc==1.6.8" "cryptography==45.0.1"
+        /tmp/sumverifyfloor/bin/pip install --quiet "joserfc==1.7.6" "cryptography==45.0.1"
         /tmp/sumverifyfloor/bin/pip install --quiet "dist/$(ls dist | grep '.whl$')[verify]"
         /tmp/sumverifyfloor/bin/pip freeze > /tmp/sumverifyfloor_freeze.txt
         grep -iE "^(joserfc|cryptography)==" /tmp/sumverifyfloor_freeze.txt
-        grep -qx "joserfc==1.6.8" /tmp/sumverifyfloor_freeze.txt || { echo "floor drift: joserfc is not 1.6.8"; exit 1; }
+        grep -qx "joserfc==1.7.6" /tmp/sumverifyfloor_freeze.txt || { echo "floor drift: joserfc is not 1.7.6"; exit 1; }
         grep -qx "cryptography==45.0.1" /tmp/sumverifyfloor_freeze.txt || { echo "floor drift: cryptography is not 45.0.1"; exit 1; }
         /tmp/sumverifyfloor/bin/python -m sum_verify --demo > /tmp/verify_floor.json
         cat /tmp/verify_floor.json

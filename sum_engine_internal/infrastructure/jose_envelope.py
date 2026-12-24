@@ -68,8 +68,9 @@ DEFAULT_KNOWN_CRIT_EXTENSIONS: frozenset[str] = frozenset({"b64"})
 SUPPORTED_SIGNATURE_ALGORITHMS: frozenset[str] = frozenset({"EdDSA"})
 
 # Size limits applied here, before joserfc, and in the three JS verifiers.
-# joserfc's own limits vary by version (1.8.0 refuses a detached payload over
-# 128,000 bytes and 1.6.8 does not), and the JS verifiers had none.
+# joserfc's own limits vary by version (1.7.6, the floor, and later refuse a
+# detached payload over 128,000 bytes; 1.6.8 did not), and the JS verifiers
+# had none.
 MAX_PROTECTED_HEADER_B64_CHARS = 512
 MAX_PAYLOAD_JCS_BYTES = 128_000
 
