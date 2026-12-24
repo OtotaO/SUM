@@ -43,7 +43,8 @@ which is exactly the source-URI comparison.
 
 Usage::
 
-    # Refresh both artifacts
+    # Refresh both artifacts (needs the spaCy model, markitdown and
+    # z3-solver; it refuses to write without z3, see main())
     python -m scripts.attest_repo_docs
 
     # CI gate: fails if either artifact is stale
@@ -61,6 +62,7 @@ License: Apache License 2.0
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import hashlib
 import io
 import json
@@ -324,7 +326,18 @@ def main() -> int:
         )
         return 0
 
-    # Default: refresh
+    # Default: refresh. Each bundle's axiom_consistency_check is present only
+    # when z3 is importable, and no extra declares z3, so a refresh without it
+    # would silently empty that field in every bundle while --check (source
+    # hashes only) still passed. Refuse instead.
+    if importlib.util.find_spec("z3") is None:
+        print(
+            "self-attest: z3 is not installed, so every bundle would lose its "
+            "axiom_consistency_check. Install z3-solver (the committed bundles "
+            "were made with 4.16.0) and rerun.",
+            file=sys.stderr,
+        )
+        return 2
     bundles, summary = build_self_attestation()
     _write_jsonl(bundles)
     _write_summary(summary)
