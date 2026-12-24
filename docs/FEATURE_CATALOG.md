@@ -782,7 +782,7 @@ Result: **PASS** (file present; no behaviour change required).
 
 ### 96. Deployment runbook ✅
 
-README "Single-File Deployment — Cloudflare Pages" section names the framework preset, output directory, wrangler CLI command, and the (now-shipped) Pages Function fallback. The hosted-demo LLM proxy (`single_file_demo/functions/api/complete.ts` — Anthropic preferred / OpenAI fallback / optional CF AI Gateway) ships alongside the static assets and serves as the middle leg between artifact-runtime extraction and abstention (no claims). See README §"Hosted-demo LLM proxy".
+Since the move from Pages to Workers (feature 97), the runbook is `worker/wrangler.toml` (first deploy from a workstation) and `.github/workflows/deploy-worker.yml` (manual dispatch, then the byte and Unicode-order guards). The hosted-demo LLM proxy is the Worker route `/api/complete` (`worker/src/routes/complete.ts`: Anthropic preferred, OpenAI fallback, optional Cloudflare AI Gateway), specified in `docs/API_REFERENCE.md` §4; it is the middle leg between artifact-runtime extraction and abstention (no claims). The retired Pages Function `single_file_demo/functions/api/complete.ts` stays in the repository for an old Pages deployment and is not served (`single_file_demo/.assetsignore`).
 Result: **PASS**.
 
 ### 97. Cloudflare Worker live URL ✅

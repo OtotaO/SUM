@@ -1,0 +1,36 @@
+# Files in this directory that the hosted page never loads. The Worker serves
+# single_file_demo/ as public static assets (worker/wrangler.toml [assets]),
+# so anything not listed here is downloadable by anyone, and a deploy from a
+# checkout with node_modules installed would upload node_modules too.
+# Gitignore syntax; wrangler reads this file only from the root of the assets
+# directory and never uploads .assetsignore or _headers as assets (it parses
+# _headers separately, so _headers keeps applying). An ignored path is served
+# as index.html (not_found_handling = "single-page-application").
+#
+# Before adding a pattern, check that index.html, the modules it imports, and
+# scripts/verify_frontend_bytes.py CHECKED_ASSETS do not need the file. Keep
+# patterns anchored with a leading / so they cannot match inside vendor/ or
+# .well-known/ (the Worker passes unknown /.well-known/* paths to the assets).
+
+# Test-only dependencies and their manifests
+/node_modules/
+/package.json
+/package-lock.json
+
+# Node test suites and command-line drivers that tests and scripts run from disk
+/test_*
+/diff_verdict_driver.mjs
+/godel_cli.js
+/jcs_cli.js
+/prov_id_cli.js
+
+# Python generators for the panel JSON, and their bytecode
+/*.py
+/__pycache__/
+
+# Retired Cloudflare Pages Function, replaced by worker/src/routes/complete.ts
+/functions/
+
+# Repository and editor files
+/.gitignore
+.DS_Store
