@@ -47,12 +47,13 @@ updates:
     # versions (test/hardening.test.mjs imports them). Bumping any one of
     # the three alone nests a second copy under wrangler (#507 nested 61
     # packages), so version updates for all three are made by hand, together.
-    # update-types limits the ignore to version updates. Dependabot alerts and
-    # security updates are both DISABLED for this repository (2026-09-26), so
-    # these three get no automated PRs at all: bump them by hand, or enable
-    # alerts and security updates in the repository settings to restore that
-    # path. The weekly Scorecard OSV scan still reports known vulnerabilities
-    # as code-scanning alerts. CI fails if a bump recreates the nesting.
+    # update-types limits the ignore to version updates. Dependabot alerts are
+    # enabled (they were off on 2026-09-26; alerts exist from 2026-11-26), but
+    # automated security-update PRs are DISABLED, so these three get no
+    # automated PRs at all: bump them by hand, or enable security updates in
+    # the repository settings to restore that path. The weekly Scorecard OSV
+    # scan also reports known vulnerabilities as code-scanning alerts. CI fails
+    # if a bump recreates the nesting.
     ignore:
       - dependency-name: "wrangler"
         update-types: ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"]
@@ -67,6 +68,18 @@ updates:
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 3
+
+  # ── Browser workbench tests (jsdom) — dev-only: npm test in CI, never
+  #    deployed (single_file_demo/.assetsignore keeps node_modules and the
+  #    manifests out of the Worker's assets). jsdom is pinned exactly, so each
+  #    bump is one PR that CI's browser-workflow step must pass; a jsdom major
+  #    can change what the tests read back (31.x resolves a unitless
+  #    line-height to px) ──
+  - package-ecosystem: "npm"
+    directory: "/single_file_demo"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 2
 
   # ── GitHub Actions — keeps the SHA pins current (bumps SHA + the # vX tag) ──
   - package-ecosystem: "github-actions"

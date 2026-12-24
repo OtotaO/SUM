@@ -1,6 +1,6 @@
 {
   "schema": "sum.self_attestation.v1",
-  "issued_at": "2026-12-24T08:32:31Z",
+  "issued_at": "2026-12-24T08:45:22Z",
   "doc_count": 6,
   "docs": [
     {
@@ -32,12 +32,12 @@
     },
     {
       "path": "docs/FEATURE_CATALOG.md",
-      "source_uri": "sha256:f90ece8dd06472faa1a01d762dee0378017966ef94c841e6765fb0e8382865c5",
+      "source_uri": "sha256:ab918da94758b49e0a4c2fd01312f1f910d8c13af4d18c7c9c9614c4689999f3",
       "input_format": "markdown",
       "converter": "passthrough",
-      "markdown_sha256": "f90ece8dd06472faa1a01d762dee0378017966ef94c841e6765fb0e8382865c5",
-      "axiom_count": 146,
-      "state_integer_digits": 2755
+      "markdown_sha256": "ab918da94758b49e0a4c2fd01312f1f910d8c13af4d18c7c9c9614c4689999f3",
+      "axiom_count": 147,
+      "state_integer_digits": 2775
     },
     {
       "path": "docs/RENDER_RECEIPT_FORMAT.md",

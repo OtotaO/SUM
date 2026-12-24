@@ -1284,11 +1284,16 @@ test('a find action scrolls the text in its box to put the passage near the midd
     const link = [...p.$('review-rows').querySelectorAll('button.link-btn')].find(b => b.textContent.startsWith('Rewrite') && b.nextSibling.textContent === lines[29]);
     assert.equal(find(link, 'rewrite', 30), 12 + 29 * 20 - 150, 'the rewrite box scrolls the same way');
     assert.equal(copies.length, 3, 'one measurement for each find');
+    // jsdom 26 reads a unitless line-height back as written ('1.45'); jsdom 31,
+    // like browsers, as the resolved length ('20.3px' at 14 px). Either way the
+    // copy must carry the box's own value.
+    const boxLineHeight = p.window.getComputedStyle(p.$('prose')).getPropertyValue('line-height');
+    assert.ok(boxLineHeight, 'the box has a line height to copy');
     for (const { style, hidden } of copies) {
       assert.deepEqual(['position', 'visibility', 'white-space', 'overflow-wrap'].map(k => style.getPropertyValue(k)), ['absolute', 'hidden', 'pre-wrap', 'break-word']);
       assert.equal(hidden, 'true');
       assert.deepEqual(['box-sizing', 'padding-top', 'padding-left', 'border-left-width', 'border-left-style', 'font-family', 'font-size', 'line-height'].map(k => style.getPropertyValue(k)),
-        ['border-box', '12px', '12px', '1px', 'solid', 'ui-monospace, monospace', '14px', '1.45'], 'the copy has the box\'s own font, padding, border and box sizing');
+        ['border-box', '12px', '12px', '1px', 'solid', 'ui-monospace, monospace', '14px', boxLineHeight], 'the copy has the box\'s own font, padding, border and box sizing');
       assert.equal(style.getPropertyValue('width'), '602px', 'as a border box, the 600 px client width plus the two 1 px borders, so its text is 576 px wide, as in the box');
     }
     assert.equal(p.window.document.body.children.length, inBody, 'no copy is left in the page');
