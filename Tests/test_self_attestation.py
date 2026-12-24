@@ -165,6 +165,32 @@ def test_self_attestation_summary_matches_jsonl(self_attestation_bundles):
         assert entry["state_integer_digits"] == len(bundle["state_integer"])
 
 
+def test_every_self_attestation_bundle_carries_a_consistency_check(self_attestation_bundles):
+    """The z3 axiom-consistency check is optional in a bundle (absent when z3
+    is not installed), and --check compares source hashes only, so a refresh
+    made without z3 once emptied it in all six bundles unnoticed. The
+    committed bundles must carry it."""
+    missing = [
+        b.get("sum_cli", {}).get("source_path", "?")
+        for b in self_attestation_bundles
+        if not isinstance(b.get("axiom_consistency_check"), dict)
+        or not isinstance(b["axiom_consistency_check"].get("consistent"), bool)
+    ]
+    assert not missing, f"bundles without axiom_consistency_check: {missing}"
+
+
+def test_refresh_refuses_to_write_without_z3(monkeypatch):
+    import importlib.util as ilu
+
+    import scripts.attest_repo_docs as attest
+
+    real_find_spec = ilu.find_spec
+    monkeypatch.setattr(ilu, "find_spec", lambda name, *a, **k: None if name == "z3" else real_find_spec(name, *a, **k))
+    monkeypatch.setattr(attest, "build_self_attestation", lambda: pytest.fail("refresh ran without z3"))
+    monkeypatch.setattr(sys, "argv", ["attest_repo_docs"])
+    assert attest.main() == 2
+
+
 # --------------------------------------------------------------------------
 # Drift gate
 # --------------------------------------------------------------------------
