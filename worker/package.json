@@ -15,14 +15,14 @@
     "test:hardening": "node --experimental-strip-types --test test/hardening.test.mjs"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "^5.20261109.1",
-    "typescript": "^7.0.2",
+    "@cloudflare/workers-types": "^5.20261217.1",
+    "typescript": "^7.1.2",
     "wrangler": "^4.171.0",
     "esbuild": "0.28.2",
     "miniflare": "5.20261201.0-beta"
   },
   "dependencies": {
     "canonicalize": "^5.1.0",
-    "jose": "^6.2.16"
+    "jose": "^6.3.1"
   }
 }
