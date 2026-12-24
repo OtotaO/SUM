@@ -1,8 +1,11 @@
-# Cloudflare Pages headers for the SUM single-file demo.
+# Static-asset headers for the SUM single-file demo.
 #
-# This file is interpreted ONLY by Cloudflare Pages (or a Pages-compatible
-# platform like Netlify — the grammar is shared). It has no effect on the
-# artifact when pasted into a Claude conversation; Claude's artifact
+# Cloudflare applies this file to the static assets the sum-demo Worker serves
+# from this directory (worker/wrangler.toml [assets]; Workers static assets
+# read the same _headers grammar as Pages and Netlify). Paths the Worker
+# handles first (/api/* and /.well-known/*) get their headers from
+# BASELINE_HEADERS in worker/src/index.ts instead. The file has no effect on
+# the artifact when pasted into a Claude conversation; Claude's artifact
 # runtime serves the HTML under its own origin and CSP.
 #
 # Rule order matters: the first pattern that matches a request wins.
