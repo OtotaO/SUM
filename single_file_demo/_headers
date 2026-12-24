@@ -4,12 +4,13 @@
 # from this directory (worker/wrangler.toml [assets]; Workers static assets
 # read the same _headers grammar as Pages and Netlify). Responses from the
 # Worker's own routes (/api/complete, /api/qid, /api/render, /api/transform,
-# /.well-known/jwks.json, /.well-known/revoked-kids.json) get their headers
-# from BASELINE_HEADERS in worker/src/index.ts. Any other /api/* or
-# /.well-known/* path is passed to the assets, so this file applies to it
-# too, and BASELINE_HEADERS only adds what this file does not set. The file
-# has no effect on the artifact when pasted into a Claude conversation;
-# Claude's artifact runtime serves the HTML under its own origin and CSP.
+# /.well-known/jwks.json, /.well-known/revoked-kids.json) get BASELINE_HEADERS
+# from worker/src/index.ts for any header the route does not set itself, and
+# not this file. Any other /api/* or /.well-known/* path is passed to the
+# assets, so this file applies to it too, and BASELINE_HEADERS only adds what
+# this file does not set. The file has no effect on the artifact when pasted
+# into a Claude conversation; Claude's artifact runtime serves the HTML under
+# its own origin and CSP.
 #
 # Rule order matters: the first pattern that matches a request wins.
 # `/*` is the global fallback.
