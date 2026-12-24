@@ -888,3 +888,39 @@ def test_node_verifier_totality_on_garbage(family):
     assert res.returncode == 0, f"node driver failed: {res.stderr[:300]}"
     crashes = [(i, ln) for i, ln in enumerate(res.stdout.split("\n")) if '"crash"' in ln]
     assert not crashes, f"[{family}] Node verifier CRASHED (undeclared throw) on garbage: {crashes}"
+
+
+# A jws of many dots. Every verifier split it on every dot before checking
+# anything about it, so a 10 MB jws of dots cost the Python verifier a peak of
+# about 89 MB before it was refused. Each now splits into at most 4 pieces;
+# the verdict and class are unchanged (malformed_jws) in both runtimes.
+_DOT_JWS = {
+    "dots-2M": "." * 2_000_000,
+    "four-segments": "a.b.c.d",
+    "proto-then-dots": "eyJhbGciOiJFZERTQSJ9" + "." * 1000,
+    "one-segment": "abc",
+}
+
+
+@pytest.mark.parametrize("family", ["render", "transform", "meaning"])
+def test_a_jws_of_many_dots_is_refused_by_both_without_one_string_per_dot(family):
+    import tracemalloc
+
+    env, jwks, schema, pyverify = _setup(family)
+    rows = []
+    for tag, jws in _DOT_JWS.items():
+        e = copy.deepcopy(env)
+        e["jws"] = jws
+        rows.append((tag, e, jwks))
+    py = [_py_verdict(pyverify, r, j) for _, r, j in rows]
+    node = _node_verdicts(family, rows, schema)
+    want = ("REJECT", "malformed_jws")
+    assert all(p == n == want for p, n in zip(py, node)), list(zip(_DOT_JWS, py, node))
+
+    tracemalloc.start()
+    _py_verdict(pyverify, rows[0][1], jwks)
+    peak = tracemalloc.get_traced_memory()[1]
+    tracemalloc.stop()
+    # An unbounded split allocates a string object per dot (about 9x here);
+    # at most 4 pieces cost about one copy of the jws.
+    assert peak < 2 * len(_DOT_JWS["dots-2M"]), peak

@@ -434,11 +434,14 @@ def verify_jose_envelope(
         )
 
     # ---- Step 3: split detached JWS ----
-    parts = jws_str.split(".")
+    # At most 4 pieces: an unbounded split of a string of dots allocates one
+    # string per dot (a 10 MB jws of dots cost ~9x its size before refusal).
+    parts = jws_str.split(".", 3)
     if len(parts) != 3:
+        got = "more than 3" if len(parts) > 3 else str(len(parts))
         raise JoseEnvelopeError(
             JoseEnvelopeErrorClass.MALFORMED_JWS,
-            f"JWS must have exactly 3 segments, got {len(parts)}",
+            f"JWS must have exactly 3 segments, got {got}",
         )
     proto, middle, signature = parts
     if middle != "":

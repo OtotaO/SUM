@@ -306,9 +306,10 @@ export async function verifyMeaningEnvelope(receipt, jwks, supportedSchema) {
   }
 
   // ---- Step 3: split detached JWS ----
-  const parts = jws.split(".");
+  // At most 4 pieces, so a jws of many dots allocates no more than that.
+  const parts = jws.split(".", 4);
   if (parts.length !== 3) {
-    throw new VerifyError(ERROR_CLASSES.MALFORMED_JWS, `JWS must have exactly 3 segments, got ${parts.length}`);
+    throw new VerifyError(ERROR_CLASSES.MALFORMED_JWS, `JWS must have exactly 3 segments, got ${parts.length > 3 ? "more than 3" : parts.length}`);
   }
   const [proto, middle, signature] = parts;
   if (middle !== "") {
