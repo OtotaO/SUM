@@ -13,9 +13,10 @@
 //   * the demo stays single-file, zero-dep, and CSP-tight (connect-src
 //     'self' covers both the static HTML and the same-origin proxy).
 //
-// See README §"Hosted-demo LLM proxy" for the three-leg fallback chain
-// (artifact runtime → this Worker → no claims) the demo's
-// extractTriples() walks at runtime.
+// The demo's extractTriples() (single_file_demo/index.html) walks a
+// three-leg fallback chain at runtime: the Claude artifact runtime, then
+// this route, then no claims. The route's wire format is in
+// docs/API_REFERENCE.md section 4.
 
 import type { Env } from "../index";
 import { admitLLM } from "../llm_budget";

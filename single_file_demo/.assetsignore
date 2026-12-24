@@ -31,6 +31,7 @@
 # Retired Cloudflare Pages Function, replaced by worker/src/routes/complete.ts
 /functions/
 
-# Repository and editor files
+# Repository and editor files (.DS_Store is unanchored on purpose: it is
+# ignored at every depth)
 /.gitignore
 .DS_Store
