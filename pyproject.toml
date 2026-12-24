@@ -98,7 +98,7 @@ anthropic = ["anthropic>=0.97.0", "pydantic>=2.0.0"]
 # existing `pip install "sum-engine[receipt-verify]"` keeps working.
 # Floor 1.7.6: joserfc 1.0.x and 1.1.0 cannot replay a receipt
 # (deserialize_compact rejects a keyword argument), and releases below
-# 1.7.6 carry published advisories: GHSA-wphv-vfrh-23q5 (below 1.6.7;
+# 1.7.6 carry published advisories, including GHSA-wphv-vfrh-23q5 (below 1.6.7;
 # b64=false detached payloads bypass the payload-size limit, the path
 # jose_envelope uses), GHSA-jpxq-7h8p-2q76 (below 1.7.5; unbounded JWE
 # recipients, a path SUM never calls) and GHSA-9pg5-8c7x-5hfx (below
