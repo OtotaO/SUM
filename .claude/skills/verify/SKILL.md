@@ -43,7 +43,7 @@ If you touched `worker/`, also run from `worker/`: `npm run typecheck`, `npm run
 `npm run test:density`, `npm run test:prompts`, `npm run test:rate-limit`, `npm run test:hardening`.
 
 Editing README.md, CHANGELOG.md, docs/PROOF_BOUNDARY.md, docs/FEATURE_CATALOG.md or the two
-receipt format docs fails stage 1 until you re-attest in the same commit (see CLAUDE.md).
+receipt format docs fails stage 1 until you re-attest in the same commit (see AGENTS.md).
 CI runs more than this (Zig build, vendored bundle bytes, wheel install variants); a green
 local gate is not a green CI.
 
@@ -89,8 +89,9 @@ plus `/.well-known/jwks.json` and `/.well-known/revoked-kids.json` locally with 
   probe also POSTs to `/api/render` and spends provider tokens, so it is an operator step.
 - Deploy or publish. `deploy-worker.yml` and the PyPI tag are operator-gated. "Merged" and
   "live" are separate facts; never report the second from the first.
-- Run anything that needs a provider key (`make bench-receipt-audit`, `make iterated-round-trip`)
-  or `wrangler login` (`make probe-operator-audit`). Not run here for that reason.
+- Run anything that needs a provider key (`make iterated-round-trip`), the live Worker
+  (`make bench-receipt-audit`, which spends the operator's LLM tokens) or `wrangler login`
+  (`make probe-operator-audit`). Not run here for those reasons.
 
 ## Report honestly
 
