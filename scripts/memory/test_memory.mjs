@@ -108,6 +108,51 @@ test('a conflict is resolved only by a later, separate, active user decision', a
   await assert.rejects(addEntry(mem, { id: 'c', kind: 'decision', origin: 'inferred', text: 'Revive B.', conflicts_with: 'b' }), code('stale_decision'));
 });
 
+test('a retained entry can be challenged repeatedly, including after switching sides and reopening', async () => {
+  let mem = emptyMemory();
+  const add = (id, conflicts_with) => addEntry(mem, { id, kind: 'decision', origin: 'user', text: id, conflicts_with });
+  const reopen = () => { mem = JSON.parse(JSON.stringify(mem)); assert.ok(checkMemory(mem)); };
+  await add('a');
+  for (const [old, next, keep] of [['a', 'b', 'a'], ['a', 'c', 'c'], ['c', 'd', 'c']]) {
+    await add(next, old);
+    reopen();
+    assert.deepEqual(activeView(mem).conflicts.map(c => [c.id, c.with]), [[old, next], [next, old]]);
+    assert.ok(mem.entries.filter(e => e.status === 'conflicting').every(e => e.resolved_by == null));
+    const by = 'pick-' + next;
+    await add(by);
+    resolveConflict(mem, { keep, drop: keep === next ? old : next, by });
+    reopen();
+    assert.deepEqual(activeView(mem).conflicts, []);
+  }
+  // The losing side still records who resolved its dispute and which entry survived.
+  assert.deepEqual(mem.entries.filter(e => e.status === 'superseded').map(e => [e.id, e.conflicts_with, e.resolved_by]),
+    [['a', 'c', 'pick-c'], ['b', 'a', 'pick-b'], ['d', 'c', 'pick-d']]);
+});
+
+test('open conflicts must be reciprocal and unresolved at import and resolution', async () => {
+  const mem = emptyMemory();
+  for (const [id, conflicts_with] of [['a'], ['b', 'a'], ['c'], ['d', 'c'], ['u']])
+    await addEntry(mem, { id, kind: 'decision', origin: 'user', text: id, conflicts_with });
+  for (const patch of [{ conflicts_with: null }, { conflicts_with: 'a' }, { conflicts_with: 'c' },
+    { conflicts_with: 'u' }, { resolved_by: 'u' }, { status: 'active' }]) {
+    const bad = structuredClone(mem);
+    Object.assign(bad.entries[0], patch);
+    const before = JSON.stringify(bad);
+    assert.throws(() => checkMemory(bad), code('malformed'));
+    assert.throws(() => resolveConflict(bad, { keep: 'b', drop: 'a', by: 'u' }), code('usage'));
+    assert.equal(JSON.stringify(bad), before);
+  }
+});
+
+test('two evidence checks racing for one id commit exactly one entry', async () => {
+  const mem = await leaseMemory();
+  const add = () => addEntry(mem, { id: 'new', kind: 'fact', origin: 'source', text: 'Rent', evidence: mem.entries[2].evidence }, { lease: LEASE });
+  const results = await Promise.allSettled([add(), add()]);
+  assert.deepEqual(results.filter(r => r.status === 'rejected').map(r => r.reason.code), ['conflicting_update']);
+  assert.equal(mem.next_seq, 5);
+  assert.ok(checkMemory(mem));
+});
+
 test('an imported memory is held to the same rules at every level, and malformed input gets a code', async () => {
   const mem = await leaseMemory();
   const nested = JSON.parse(JSON.stringify(mem));

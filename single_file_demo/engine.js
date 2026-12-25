@@ -126,22 +126,52 @@ function choiceMap(choices) {
   return map;
 }
 
+// A cue to review the original, independent of ranking, packet verification and Sentinel.
+// Look only for explicit English labels, the first passage after a correction heading, or
+// language about a changed deadline. Neither the order of two dates nor this cue settles a dispute.
+const CORRECTION_LABEL = /^(?:\*\*|__)?(?:corrections?|errat(?:a|um)|amendment)(?:\*\*|__)?(?=[.:\s-]|$)/i;
+const CHANGED_DATE = /\b(?:deadline|due date|filing date|appointment|hearing)\s+(?:(?:was|is|has been)\s+)?(?:moved|extended|postponed|rescheduled|changed|revised)\b/i;
+export function correctionSpans(text, record) {
+  const spans = [];
+  let afterHeading = false;
+  record.passages.forEach(([start, end], index) => {
+    const passage = text.slice(start, end);
+    const heading = /^#{1,6}\s+/.exec(passage);
+    const line = heading ? passage.slice(heading[0].length) : passage;
+    const label = CORRECTION_LABEL.exec(line);
+    const rest = label && line.slice(label[0].length).trim();
+    const inline = label && /^[:-]/.test(rest);
+    // A heading can itself contain the correction. Only a section title or a bare label
+    // carries forward to the next passage. An unrelated heading ends the previous section.
+    if (label && (/^[:\-]?(?:\*\*|__)?$/.test(rest) || (heading && !inline))) {
+      afterHeading = true;
+      return;
+    }
+    if ((!heading && afterHeading) || inline || CHANGED_DATE.test(line))
+      spans.push({ index, start, end });
+    afterHeading = false;
+  });
+  return spans;
+}
+
 /** One depth of a record, with the reader's changes, as the reader sees it. */
 export function readingView(text, record, depthIndex, choices = []) {
   const depth = record.depths[depthIndex];
   if (!depth) throw new EngineError('depth_invalid', `There is no depth ${depthIndex}.`);
-  const ruleKept = new Uint8Array(record.passages.length);
-  for (let r = 0; r < depth.count; r++) ruleKept[record.ranking[r]] = 1;
+  const included = new Uint8Array(record.passages.length);
+  for (let r = 0; r < depth.count; r++) included[record.ranking[r]] = 1;
   const chosen = choiceMap(choices);
   const kept = [], left_out = [];
   record.passages.forEach(([start, end, words], index) => {
     const choice = chosen.get(`${depthIndex}:${index}`);
-    const state = ruleKept[index] ? (choice === 'drop' ? 'dropped' : 'kept') : (choice === 'add' ? 'mine' : 'out');
+    const state = included[index] ? (choice === 'drop' ? 'dropped' : 'kept') : (choice === 'add' ? 'mine' : 'out');
+    included[index] = state === 'kept' || state === 'mine';
     const p = { index, start, end, words, text: text.slice(start, end), state };
-    (state === 'kept' || state === 'mine' ? kept : left_out).push(p);
+    (included[index] ? kept : left_out).push(p);
   });
   const sum = (list, f) => list.reduce((a, p) => a + f(p), 0);
   return { label: depth.label, budget: depth.budget, method_count: depth.count, kept, left_out,
+    omitted_corrections: correctionSpans(text, record).filter(p => !included[p.index]),
     kept_words: sum(kept, p => p.words), total_words: sum(record.passages.map(([s, e, w]) => ({ w })), p => p.w),
     kept_chars: sum(kept, p => p.end - p.start), total_chars: sum(record.passages.map(([s, e]) => ({ n: e - s })), p => p.n) };
 }
@@ -180,7 +210,8 @@ export function fitWithin(text, record, { words, pins = [], hard = false } = {})
     take.add(i); used += wordsOf(i);
   }
   const kept = [...take].sort((a, b) => a - b).map(i => { const [start, end, w] = record.passages[i]; return { index: i, start, end, words: w, text: text.slice(start, end), pinned: pinned.includes(i) }; });
-  return { ...base, status: 'fits', used_words: used, over_budget_words: Math.max(0, used - words), kept };
+  return { ...base, status: 'fits', used_words: used, over_budget_words: Math.max(0, used - words), kept,
+    omitted_corrections: correctionSpans(text, record).filter(p => !take.has(p.index)) };
 }
 
 // ---- reading packets -------------------------------------------------------------------------

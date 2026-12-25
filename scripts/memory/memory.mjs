@@ -4,7 +4,7 @@
 //
 //   sum.memory.v1  { schema, sources: [{id, text_sha256, name}], entries: [...], next_seq }
 //   entry          { id, seq, kind, text, origin, evidence: [{source, start, end, quote}], status,
-//                    supersedes?, superseded_by?, conflicts_with? }
+//                    supersedes?, superseded_by?, conflicts_with?, resolved_by? }
 //
 // kind:   goal | fact | constraint | decision | question | pending
 // origin: source (what a source says) | inferred (what the agent concluded) | user (what an authorized user
@@ -68,7 +68,6 @@ export async function addEntry(mem, entry, texts = {}) {
   onlyFields(entry, ['id', 'kind', 'text', 'origin', 'evidence', 'supersedes', 'conflicts_with'], 'A new entry');
   const e = { id: entry.id, kind: entry.kind, text: entry.text, origin: entry.origin, evidence: [], status: 'active' };
   checkEntryShape(e);
-  if (mem.entries.some(x => x.id === e.id)) fail('conflicting_update', `Entry ${e.id} already exists; entries are not overwritten.`);
   if (entry.evidence !== undefined && !Array.isArray(entry.evidence)) fail('usage', 'evidence must be a list.');
   for (const ev of entry.evidence || []) {
     onlyFields(ev, ['source', 'start', 'end', 'quote'], 'Evidence');
@@ -80,6 +79,8 @@ export async function addEntry(mem, entry, texts = {}) {
     e.evidence.push({ source: ev.source, start: ev.start, end: ev.end, quote: resolveSpan(text, ev).text });
   }
   if (e.origin === 'source' && !e.evidence.length) fail('usage', 'An entry whose origin is a source needs evidence from it.');
+  // Check mutable state after the last await. A concurrent writer may have used this id during hashing.
+  if (mem.entries.some(x => x.id === e.id)) fail('conflicting_update', `Entry ${e.id} already exists; entries are not overwritten.`);
   let old = null, other = null;
   // An absent reference may be written as null.
   if (entry.supersedes != null) {
@@ -98,16 +99,27 @@ export async function addEntry(mem, entry, texts = {}) {
   }
   // All checks passed: change the memory.
   if (old) { e.supersedes = old.id; old.status = 'superseded'; old.superseded_by = e.id; }
-  if (other) { e.conflicts_with = other.id; other.status = e.status = 'conflicting'; other.conflicts_with ??= e.id; }
+  if (other) {
+    // A previous decision closed a different pair. Its losing entry retains the historical links.
+    delete other.resolved_by;
+    other.conflicts_with = e.id;
+    e.conflicts_with = other.id;
+    other.status = e.status = 'conflicting';
+  }
   e.seq = mem.next_seq++;
   mem.entries.push(e);
   return e;
 }
 
+function openPair(a, b) {
+  return b != null && a !== b && a.status === 'conflicting' && b.status === 'conflicting'
+    && a.conflicts_with === b.id && b.conflicts_with === a.id && a.resolved_by == null && b.resolved_by == null;
+}
+
 /** Resolve a conflict with a later user decision: the chosen entry becomes active again, the other superseded. */
 export function resolveConflict(mem, { keep, drop, by }) {
   const [k, d, u] = [keep, drop, by].map(id => mem.entries.find(x => x.id === id) || fail('span_unknown', `No entry ${id}.`));
-  if (k === d || k.status !== 'conflicting' || d.status !== 'conflicting' || (k.conflicts_with !== d.id && d.conflicts_with !== k.id)) fail('usage', 'Both entries must be in conflict with each other.');
+  if (!openPair(k, d)) fail('usage', 'Both entries must be in conflict with each other.');
   if (u === k || u === d || u.origin !== 'user' || u.kind !== 'decision' || u.status !== 'active') fail('authority', 'Only an active user decision, other than the two in conflict, resolves a conflict.');
   if (u.seq < Math.max(k.seq, d.seq)) fail('authority', 'The resolving decision must be recorded after both entries in conflict.');
   k.status = 'active'; k.resolved_by = u.id;
@@ -183,6 +195,7 @@ function checkMemoryInner(mem) {
   if (mem.next_seq <= last) fail('malformed', 'next_seq is behind the entries.');
   for (const e of mem.entries) {
     for (const ref of ['supersedes', 'superseded_by', 'conflicts_with', 'resolved_by']) if (e[ref] != null && !byId.has(e[ref])) fail('span_unknown', `${e.id}.${ref} names no entry.`);
+    if (e.status === 'conflicting' && !openPair(e, byId.get(e.conflicts_with))) fail('malformed', `${e.id} needs a reciprocal, unresolved conflict.`);
     if (e.supersedes) {
       const old = byId.get(e.supersedes);
       if (old.seq >= e.seq || old.superseded_by !== e.id) fail('malformed', `${e.id} and ${old.id} disagree about supersession.`);

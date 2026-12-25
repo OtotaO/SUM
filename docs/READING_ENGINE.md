@@ -1,14 +1,13 @@
 # The reading engine
 
-One deterministic, model-free surface for reading a text at several depths, shared by the page
-(`single_file_demo/workbench.js`) and Node (`scripts/sum_read.mjs`): `single_file_demo/engine.js`. Every passage
-it shows is an exact span of the text it read; a reading exports to a packet that reopens to the same views in
-another process or runtime. Nothing in it makes a network request.
+The page and Node share `single_file_demo/engine.js`. It selects exact spans of the text without a model
+or network request. A reading exports to a packet that reopens to the same views in another process.
 
 ## Commands
 
-Tested with Node 22.22 and Python 3.10 (the Python checker uses the standard library only). No install step for
-the commands: run them from the repository root.
+Run from the checkout with Node 22.22+ and Python 3.10+ (standard library). For a private, offline Node install on macOS or Linux, run
+`node scripts/pack_reader.mjs`, then `npm install --offline --ignore-scripts ./sum-reader-local-0.0.0.tgz` in a project with the tarball.
+Use `./node_modules/.bin/sum-read --help` for commands. The package exposes the engine and experimental Memory.
 
     bash scripts/engine_demo.sh                                  # the whole walkthrough below, on the lease example
     node scripts/sum_read.mjs read FILE [--depth N]              # depths; each passage with its [start-end] span
@@ -21,8 +20,8 @@ the commands: run them from the repository root.
     python3 scripts/reading_packet_check.py P.json [--max-bytes N] [--expect-sha256 sha256-HEX] [--depth N]
     node scripts/sum_read.mjs compare SOURCE --candidate FILE [--protect TEXT]...
 
-On the page: open a text or file, choose a depth, keep or leave out passages, "Export this reading"; the packet
-verifier ("Received a review packet? Open it here.") checks a reading packet and opens it as stored.
+On the page, open a file and choose a depth. Review any possible correction in context, keep or leave out
+passages and select "Export this reading". Open the saved file in the packet verifier to resume the reading.
 
 Tests: `cd single_file_demo && npm ci && npm test` (page, engine and the memory tests; `npm ci` installs jsdom for the page tests), `python -m pytest Tests/test_reading_packet_check.py`
 (Node and Python agree on spans, and on refusal codes for every tested case), and `node scripts/sentinel_eval.mjs --check`
@@ -59,12 +58,12 @@ Tests: `cd single_file_demo && npm ci && npm test` (page, engine and the memory 
   difference (exit 1), never a pass. The CLI does not compare a file that is not valid UTF-8 (exit 3), since the
   replaced bytes could hide a difference. Sentence order is not compared, and no finding is not evidence of
   faithfulness.
-- **Memory** `sum.memory.v1` (`scripts/memory/memory.mjs`): entries with origin (source, inferred, user) and exact
-  source spans, explicit supersession and conflicts. A source can state facts, constraints, questions and pending
-  items, never a goal or decision; only a user entry replaces a decision or a user entry; only a later user
-  decision resolves a conflict; a refused change leaves the memory unchanged; unknown fields are refused at every
-  level; evidence is recovered only through the recipient's resolver. "user" is a label: it is as trustworthy as
-  whoever writes the memory.
+- **Memory** `sum.memory.v1` (`scripts/memory/memory.mjs`) records origins, spans, supersession and conflicts.
+  A source cannot set a goal or decision. Only a user entry replaces a decision or user entry. Only a later user
+  decision resolves a conflict. A new dispute replaces the live pair. The losing entry preserves each resolution.
+  Import refuses one-sided or already resolved open pairs, including stale links written by earlier versions.
+  Failed updates leave memory intact. Unknown fields are refused at every level. Evidence recovery uses the
+  recipient's resolver. Trust in a user label depends on the writer.
 
 ## Measured limits
 
@@ -83,9 +82,10 @@ text and report `not-checked` past that. The page is busy during these steps.
 
 ## What it does not do
 
-Depths are a word-coverage heuristic: they do not measure importance or meaning, and a left-out passage can
-matter more than a kept one (on the lease example the summary keeps the superseded 5 March deadline and leaves
-out the correction; `left-out` and pins are the remedy, not a fix). Sentinel's checks are lexical; on the
+Word coverage can miss important passages. The lease summary still selects 5 March. The page, `read`, `view`
+and `fit` flag possible omissions (`omitted_corrections`) from explicit English labels, the first passage after
+a correction heading or changed-date wording. Check against the source. These cues can miss changes or flag
+unrelated text. Ranking and packets stay unchanged. Sentinel's checks are lexical. On the
 registered challenge cases they flag nearly every faithful paraphrase (`fixtures/sentinel/RESULTS.md`). The
 Memory experiment's pilot ran once on held-out tasks and waits for a person's reading
 (`fixtures/memory_tasks/v2/PREREG.md`); with 10 episodes per condition, no claim that SUM memory helps, or does
